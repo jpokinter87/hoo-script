@@ -107,6 +107,7 @@ Avant le code, on relit `describe_process` pour `NarrowbandNormalization`, `Curv
 - **Décision du repli** : si MAS ne permet pas d'atteindre le ciel visé et la répartition blanc/rouge/bleu, on code l'étirement statistique lié d'AstroWizard (formule de l'historique, médiane cible réglable, sur une copie linéaire passée dans SXT). La décision et sa raison sont notées dans la section « Décisions » de la spécification.
 - Les valeurs retenues sont notées en commentaire du préréglage.
 - → **vérifier** : `run_sh2142` PASS, avec les chiffres cités. On **soumet la planche côte à côte à l'utilisateur** (critère décisif). Commit après son avis.
+- **Résultat (2026-12-22)** : repli de l'étirement retenu, poids de `hueHa` corrigé, saturation bornée (spécification, section « Décisions »). Suite rapide 33 PASS. `run_sh2142` PASS en 29 s : ciel 0,065 ; Hα 13,9° s 0,35 L 0,39 ; OIII 213,3° s 0,33 L 0,49 ; 36/29/35 % ; écrêtage 0,086 %. Planche `pixinsight/agentic/scratch/sh2142_classic_step5_board.jpg`. Outils de calibrage (hors dépôt) : `pixinsight/.claude/sh2142/calib_nbn.js`.
 
 ### 6. Dialogue
 - Les groupes dépendent du mode. Chaque entrée de `HOO.PARAMS` reçoit un champ `modes` (par défaut les deux). Groupes ajoutés : « NarrowbandNormalization » et « Couleur ». En mode NBN, on masque les groupes « Seuils » (sauf `kNc` et le seuil manuel `noirC`) et « Couleurs (B) ».

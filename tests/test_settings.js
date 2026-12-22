@@ -11,7 +11,7 @@ function test_presetParams() {
    assertTrue(p.noirHa_on === false, "seuils automatiques");
    var c = HOO.presetParams("classic");
    assertTrue(c.method === "nbn" && p.method === "formulas", "mode de chaque préréglage");
-   assertNear(c.nbnO3Boost, 2, 0, "Classique : réglage NBN d'AstroWizard");
+   assertNear(c.nbnO3Boost, HOO.PRESETS.classic.nbnO3Boost, 0, "Classique : réglage NBN du préréglage");
    // Chaque réglage du dialogue a une valeur dans un préréglage, dans ses bornes.
    for (var i = 0; i < HOO.PARAMS.length; i++) {
       var d = HOO.PARAMS[i];

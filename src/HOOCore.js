@@ -167,14 +167,15 @@ HOO.stretchMAS = function (view, p, saturation, roi) {
 };
 
 // Retire les étoiles de view (unscreen). Avec wantStars, rend la fenêtre cachée des étoiles.
-HOO.removeStars = function (view, wantStars) {
+// linear : image linéaire (unscreen coupé), comme dans la chaîne d'AstroWizard.
+HOO.removeStars = function (view, wantStars, linear) {
    var before = {};
    var ws = ImageWindow.windows;
    for (var i = 0; i < ws.length; i++) before[ws[i].mainView.id] = true;
 
    var P = new StarXTerminator;
    P.stars = !!wantStars;
-   P.unscreen = true;
+   P.unscreen = !linear;
    P.overlap = 0.5;
    HOO.checkAbort();
    if (!P.executeOn(view, false))
@@ -277,7 +278,7 @@ HOO.DEFAULTS_A = {
    nxtO: 0.7,                // NXT sur l'OIII sans étoiles (base de O_smooth)
    nxtOn: 0.95,              // NXT sur l'OIII fin (O_n)
    nxtOnDetail: 0.1,
-   nxtRGB: 0.7,              // NXT sur le RGB sans étoiles, entrée du mode NBN (HOO.nbnInput)
+   nxtRGB: 0.9,              // NXT sur l'entrée du mode NBN (HOO.nbnInput), comme AstroWizard
    sigmaSmooth: 12,          // px, pleine résolution
    sigmaFine: 2.5,
    scale: 1,                 // échelle de la source par rapport à la pleine résolution (ROI, rayons)
@@ -296,8 +297,8 @@ HOO.binWindow = function (w, f) {
 };
 
 // Calcule les canaux étirés et sans étoiles depuis un master RGB linéaire.
-// Rend { Ha_sl, O_n, O_smooth, starsRGB, RGB_sl } : des ImageWindow cachées, à libérer
-// avec HOO.disposeChannels. La vue source n'est jamais modifiée.
+// Rend { Ha_sl, O_n, O_smooth, starsRGB, RGB_lin, bin } : des ImageWindow cachées (sauf bin,
+// la réduction de l'aperçu), à libérer avec HOO.disposeChannels. La vue source n'est jamais modifiée.
 HOO.stageA = function (srcView, params) {
    var p = HOO.withDefaults(params, HOO.DEFAULTS_A);
    if (!srcView.image.isColor)
@@ -328,12 +329,18 @@ HOO.stageA = function (srcView, params) {
       var k = p.scale * ha.mainView.image.width / srcView.image.width;
 
       // 4. Étoiles RGB naturelles : copie étirée (saturation MAS active), puis SXT.
-      // La copie, devenue sans étoiles, est gardée : c'est l'entrée du mode NBN.
       var rgb = HOO.newImage(srcView, "$T", "RGB", 0);
-      out.RGB_sl = rgb;
-      HOO.stretchMAS(rgb.mainView, p, true, roi);
-      HOO.binWindow(rgb, p.bin);
-      out.starsRGB = HOO.removeStars(rgb.mainView, true);
+      try {
+         HOO.stretchMAS(rgb.mainView, p, true, roi);
+         HOO.binWindow(rgb, p.bin);
+         out.starsRGB = HOO.removeStars(rgb.mainView, true);
+      } finally {
+         rgb.forceClose();
+      }
+
+      // Copie linéaire du master, pleine taille : source de l'entrée du mode NBN (HOO.nbnInput).
+      out.RGB_lin = HOO.newImage(srcView, "$T", "RGB_lin", 0);
+      out.bin = p.bin;
 
       // 5. Canaux sans étoiles.
       HOO.removeStars(ha.mainView, false);
@@ -357,19 +364,81 @@ HOO.stageA = function (srcView, params) {
    }
 };
 
-// Entrée du mode NBN : copie de RGB_sl débruitée par NXT (p.nxtRGB). Calculée au premier
-// besoin et gardée dans ch (ch.RGB_n) tant que nxtRGB ne change pas : le mode formules ne
-// paie pas ce NXT, et changer de préréglage ne relance pas l'étage A.
+// Étirement statistique lié, repris de l'historique de la référence AstroWizard de SH2-142 :
+// point noir au minimum des trois canaux, même fonction de transfert pour les trois canaux
+// (médiane moyenne → target), mêlée à 20 % d'un étirement de la luminance, puis
+// normalisation par le maximum. Les rapports entre canaux, donc les teintes, sont gardés.
+HOO.stretchLinked = function (view, target) {
+   var t = HOO.num(target);
+   function run(expr, symbols) {
+      var pm = new PixelMath;
+      pm.expression = expr;
+      pm.useSingleExpression = true;
+      pm.symbols = symbols;
+      pm.use64BitWorkingImage = true;
+      pm.createNewImage = false;
+      pm.truncate = true;
+      pm.truncateLower = 0;
+      pm.truncateUpper = 1;
+      pm.rescale = false;
+      HOO.checkAbort();
+      if (!pm.executeOn(view, false))
+         throw new Error("PixelMath (étirement lié) a échoué sur " + view.id);
+   }
+   run("cr = 0.2126; cg = 0.7152; cb = 0.0722;\n" +
+      "bp = min(min($T[0]), min($T[1]), min($T[2])); s = 1 - bp;\n" +
+      "X = ($T - bp)/s;\n" +
+      "Y = (cr*$T[0] + cg*$T[1] + cb*$T[2] - bp)/s;\n" +
+      "mr = (med($T[0]) - bp)/s; mg = (med($T[1]) - bp)/s; mb = (med($T[2]) - bp)/s;\n" +
+      "mc = (mr + mg + mb)/3;\n" +
+      "Lk = ((mc - 1)*" + t + "*X)/(mc*(" + t + " + X - 1) - " + t + "*X);\n" +
+      "mY = cr*mr + cg*mg + cb*mb;\n" +
+      "Yp = ((mY - 1)*" + t + "*Y)/(mY*(" + t + " + Y - 1) - " + t + "*Y);\n" +
+      "f = iif(Y <= 1.0e-10, 1, Yp/Y);\n" +
+      "0.8*Lk + 0.2*X*f;",
+      "cr,cg,cb,bp,s,X,Y,mr,mg,mb,mc,Lk,mY,Yp,f");
+   run("$T/max(max($T[0]), max($T[1]), max($T[2]));", "");
+};
+
+// Courbe K d'AstroWizard, appliquée après l'étirement lié (éclaircit les tons moyens).
+HOO.NBN_K_CURVE = [[0, 0], [0.075, 0.075], [0.15, 0.15], [0.3625, 0.58403], [0.7875, 0.9351], [1, 1]];
+
+// Entrée du mode NBN, calculée au premier besoin et gardée dans ch :
+// - RGB_st : RGB_lin passée dans SXT (mode linéaire), réduite comme les canaux, étirée par
+//   HOO.stretchLinked (p.nbnTarget) puis par la courbe K ; refaite si nbnTarget change ;
+// - RGB_n : RGB_st débruitée par NXT (p.nxtRGB) ; refaite si nxtRGB change.
+// Le mode formules ne paie rien de tout cela, et changer de préréglage ne relance pas l'étage A.
 HOO.nbnInput = function (ch, p) {
+   if (!ch.RGB_st || ch.RGB_st.isNull || ch.RGB_stKey !== p.nbnTarget) {
+      if (ch.RGB_st && !ch.RGB_st.isNull) ch.RGB_st.forceClose();
+      if (ch.RGB_n && !ch.RGB_n.isNull) ch.RGB_n.forceClose();
+      ch.RGB_st = ch.RGB_n = null;
+      var st = HOO.newImage(ch.RGB_lin.mainView, "$T", "RGB_st", 0);
+      try {
+         HOO.removeStars(st.mainView, false, true);
+         HOO.binWindow(st, ch.bin || 1);
+         HOO.stretchLinked(st.mainView, p.nbnTarget);
+         var C = new CurvesTransformation;
+         C.K = HOO.NBN_K_CURVE;
+         HOO.checkAbort();
+         if (!C.executeOn(st.mainView, false))
+            throw new Error("CurvesTransformation (courbe K) a échoué.");
+      } catch (e) {
+         st.forceClose();
+         throw e;
+      }
+      ch.RGB_st = st;
+      ch.RGB_stKey = p.nbnTarget;
+   }
    if (ch.RGB_n && !ch.RGB_n.isNull && ch.RGB_nKey === p.nxtRGB) return ch.RGB_n;
    if (ch.RGB_n && !ch.RGB_n.isNull) ch.RGB_n.forceClose();
    ch.RGB_n = null;
-   var w = HOO.newImage(ch.RGB_sl.mainView, "$T", "RGB_n", 0);
+   var w = HOO.newImage(ch.RGB_st.mainView, "$T", "RGB_n", 0);
    try {
       HOO.denoise(w.mainView, p.nxtRGB, 0.15);
-   } catch (e) {
+   } catch (e2) {
       w.forceClose();
-      throw e;
+      throw e2;
    }
    ch.RGB_n = w;
    ch.RGB_nKey = p.nxtRGB;
@@ -414,18 +483,24 @@ HOO.PRESETS = {
    }, HOO.DEFAULTS_B)
 };
 
-// Classique : NarrowbandNormalization, avec les réglages relevés dans l'historique de la
-// référence AstroWizard de SH2-142. Il garde les coefficients d'Orange v3, inutilisés en
-// mode NBN, pour que chaque réglage du dialogue ait une valeur.
-// kNc, contrastC, satC, hueHa, skyC* : valeurs provisoires, calibrées sur SH2-142 (étape 5).
+// Classique : NarrowbandNormalization sur une entrée étirée comme dans la chaîne d'AstroWizard
+// (HOO.nbnInput). Il garde les coefficients d'Orange v3, inutilisés en mode NBN, pour que
+// chaque réglage du dialogue ait une valeur.
+// Calibré le 2026-12-22 sur SH2-142 (aperçu 846 px, mesures de tests/measure_hoo.js) :
+// ciel L 0,069 (RGB 0,045/0,059/0,093), Hα 14,1° s 0,37 L 0,39, OIII 213,2° s 0,33 L 0,51,
+// blanc/rouge/bleu 36/33/30 %, contre 0,069 ; 11,6° 0,35 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 %
+// pour la référence. Leviers : nbnO3Boost règle la part rouge/bleu ; nbnHaBlend lie les
+// teintes du Hα et de l'OIII (gardé à la valeur d'AstroWizard), d'où hueHa pour le Hα seul ;
+// contrastC > 0 fait basculer la répartition vers le rouge.
 HOO.PRESETS.classic = HOO.withDefaults({
    method: "nbn",
-   kNc: -3, contrastC: 0,                  // point noir m_L + kNc·s_L, contraste (0 = aucun)
+   nbnTarget: 0.15,                        // médiane visée par l'étirement lié de l'entrée NBN
+   kNc: -2.5, contrastC: 0,                // point noir m_L + kNc·s_L, contraste (0 = aucun)
    nbnBlendMode: 1,                        // Blend_Mode1 (énumération 0)
-   nbnHaBlend: 0.529, nbnO3Boost: 2, nbnShadowpoint: 1,
-   nbnHighlight: 1.584, nbnBrightness: 0.872, nbnScnr: 0,
-   satC: 1, hueHa: 0,                      // saturation (1 = inchangée), rotation de teinte (°)
-   skyCR: 0, skyCG: 0, skyCB: 0            // piédestal du ciel ajouté après NBN
+   nbnHaBlend: 0.529, nbnO3Boost: 1.5, nbnShadowpoint: 1,
+   nbnHighlight: 1.584, nbnBrightness: 0.92, nbnScnr: 0,
+   satC: 4, hueHa: -15,                    // saturation (bornée au gamut), rotation du Hα (°)
+   skyCR: 0.005, skyCG: 0.015, skyCB: 0.045 // piédestal du ciel ajouté après NBN (bleu nuit)
 }, HOO.PRESETS.orangeV3);
 
 HOO.lhe = function (view, radius, slope, amount) {
@@ -459,9 +534,13 @@ HOO.LUMA = [0.2126, 0.7152, 0.0722];
 
 // Expressions PixelMath (R, G, B) de l'étape couleur du mode NBN :
 //  1. rotation de teinte de hueHa degrés autour de l'axe des gris, pondérée par
-//     w = min(1, 3·(R − max(G, B))/R) : pleine sur le Hα, nulle sur l'OIII et les gris ;
-//  2. saturation satC autour de la moyenne des trois canaux ;
+//     w = min(1, 2·(R − max(G, B))/(max − min)) : pleine de −30° à 30° de teinte, nulle
+//     au-delà de ±60° (OIII). Rapporté à l'écart des canaux, il agit autant sur le Hα pâle
+//     qui sort de NBN que sur un rouge vif ;
+//  2. saturation satC autour de la moyenne des trois canaux, bornée pixel par pixel pour
+//     qu'aucun canal ne sorte de [0 ; 0,99] : la teinte est gardée, rien n'est écrêté ;
 //  3. piédestal du ciel : sky + (1 − sky)·x.
+HOO.NBN_COLOR_SYMBOLS = "w,hR,hG,hB,mm,hx,hn,k";
 HOO.nbnColorExprs = function (p) {
    var n = HOO.num;
    var th = p.hueHa * Math.PI / 180;
@@ -469,14 +548,17 @@ HOO.nbnColorExprs = function (p) {
    var d = n(c + k), m = n(k - q), P = n(k + q);
    var rot = [[d, m, P], [P, d, m], [m, P, d]];
    var T = ["$T[0]", "$T[1]", "$T[2]"], H = ["hR", "hG", "hB"];
-   var head = "w = min(1, max(0, 3*($T[0] - max($T[1], $T[2]))/max($T[0], 0.000001)));\n";
+   var head = "w = min(1, max(0, 2*($T[0] - max($T[1], $T[2]))/" +
+      "max(max($T[0], $T[1], $T[2]) - min($T[0], $T[1], $T[2]), 0.000001)));\n";
    for (var i = 0; i < 3; i++)
       head += H[i] + " = " + T[i] + " + w*(" + rot[i][0] + "*$T[0] + " + rot[i][1] + "*$T[1] + " +
          rot[i][2] + "*$T[2] - " + T[i] + ");\n";
-   head += "mm = (hR + hG + hB)/3;\n";
+   head += "mm = (hR + hG + hB)/3;\n" +
+      "hx = max(hR, hG, hB); hn = min(hR, hG, hB);\n" +
+      "k = min(" + n(p.satC) + ", max(0, 0.99 - mm)/max(hx - mm, 0.000001), mm/max(mm - hn, 0.000001));\n";
    var sky = [p.skyCR, p.skyCG, p.skyCB], e = [];
    for (var j = 0; j < 3; j++)
-      e.push(head + n(sky[j]) + " + " + n(1 - sky[j]) + "*(mm + " + n(p.satC) + "*(" + H[j] + " - mm))");
+      e.push(head + n(sky[j]) + " + " + n(1 - sky[j]) + "*(mm + k*(" + H[j] + " - mm))");
    return e;
 };
 
@@ -525,7 +607,7 @@ HOO.stageBNbn = function (ch, p) {
          pm.expression = e[0];
          pm.expression1 = e[1];
          pm.expression2 = e[2];
-         pm.symbols = "w,hR,hG,hB,mm";
+         pm.symbols = HOO.NBN_COLOR_SYMBOLS;
          pm.createNewImage = false;
          pm.truncate = true;
          pm.truncateLower = 0;

@@ -105,7 +105,7 @@ function test_lhe_runs() {
 }
 
 // ---------------------------------------------------------------------------
-// Mode NBN (Classique) : RGB synthétique injecté comme RGB_sl
+// Mode NBN (Classique) : RGB synthétique injecté comme RGB_st (entrée déjà étirée)
 // ---------------------------------------------------------------------------
 
 // Teinte HSV en degrés, dans [0, 360).
@@ -143,7 +143,7 @@ function nbnAt(w, y) {
 
 // Compose en mode NBN ; rend { ha, o3, bg, noirC } (couleurs au centre de chaque zone).
 function composeNbn(extra) {
-   var ch = { RGB_sl: nbnRGBWindow() };
+   var ch = { RGB_st: nbnRGBWindow(), RGB_stKey: HOO.PRESETS.classic.nbnTarget };
    var out = null;
    try {
       var p = HOO.withDefaults({ nxtRGB: 0, lhe1: false, lhe2: false }, HOO.PRESETS.classic);
@@ -151,7 +151,7 @@ function composeNbn(extra) {
       out = HOO.stageB(ch, p);
       assertTrue(out.window.mainView.image.isColor, "NBN : sortie RGB");
       assertTrue(out.window.visible === false, "NBN : sortie cachée");
-      assertTrue(out.window !== ch.RGB_sl && out.window !== ch.RGB_n, "NBN : l'entrée (cache) n'est pas modifiée");
+      assertTrue(out.window !== ch.RGB_st && out.window !== ch.RGB_n, "NBN : l'entrée (cache) n'est pas modifiée");
       return { ha: nbnAt(out.window, 6), o3: nbnAt(out.window, 18), bg: nbnAt(out.window, 50),
          noirC: out.thresholds.noirC };
    } finally {
@@ -179,14 +179,61 @@ function test_nbn_sky() {
    return pass("NBN : ciel et point noir");
 }
 
+// Étape couleur seule (HOO.nbnColorExprs) sur une image unie 8 × 8 de couleur rgb.
+function nbnColorOnly(rgb, extra) {
+   var w = new ImageWindow(8, 8, 3, 32, true, true, HOO.uid("test_col"));
+   try {
+      w.mainView.beginProcess();
+      for (var c = 0; c < 3; c++) {
+         var a = new Float32Array(64);
+         for (var i = 0; i < 64; i++) a[i] = rgb[c];
+         w.mainView.image.setSamples(a, new Rect(0, 0, 8, 8), c);
+      }
+      w.mainView.endProcess();
+      var e = HOO.nbnColorExprs(HOO.withDefaults(extra, { hueHa: 0, satC: 1, skyCR: 0, skyCG: 0, skyCB: 0 }));
+      var pm = new PixelMath;
+      pm.useSingleExpression = false;
+      pm.expression = e[0]; pm.expression1 = e[1]; pm.expression2 = e[2];
+      pm.symbols = HOO.NBN_COLOR_SYMBOLS;
+      pm.createNewImage = false;
+      pm.truncate = true;
+      pm.executeOn(w.mainView, false);
+      var img = w.mainView.image;
+      return [img.sample(4, 4, 0), img.sample(4, 4, 1), img.sample(4, 4, 2)];
+   } finally {
+      w.forceClose();
+   }
+}
+
+// La sortie de NBN est peu saturée : un orangé pâle doit tourner autant qu'un rouge vif.
+function test_nbn_hue_pale() {
+   var orange = [0.50, 0.47, 0.45], blue = [0.45, 0.50, 0.52];
+   var o = nbnColorOnly(orange, { hueHa: -20 }), b = nbnColorOnly(blue, { hueHa: -20 });
+   var d = hueOf(o) - hueOf(orange);
+   if (d > 180) d -= 360;
+   if (d < -180) d += 360;
+   assertNear(d, -20, 3, "NBN : hueHa −20 tourne un orangé pâle (" + hueOf(orange).toFixed(1) + "° → " + hueOf(o).toFixed(1) + "°)");
+   assertNear(hueOf(b), hueOf(blue), 0.5, "NBN : hueHa ne touche pas un bleu pâle");
+   return pass("NBN : teinte d'un Hα pâle (Δ " + d.toFixed(2) + "°)");
+}
+
+// Saturation bornée : un ton clair et vif ne sort pas de [0 ; 0,99] et garde sa teinte.
+function test_nbn_sat_gamut() {
+   var c = [0.9, 0.6, 0.5], o = nbnColorOnly(c, { satC: 3 });
+   assertTrue(Math.max(o[0], o[1], o[2]) <= 0.99 + 1e-6 && Math.min(o[0], o[1], o[2]) >= 0, "NBN : satC 3 reste dans [0 ; 0,99] (" + o.join("/") + ")");
+   assertNear(hueOf(o), hueOf(c), 0.5, "NBN : satC garde la teinte");
+   assertTrue(o[0] - o[2] > c[0] - c[2], "NBN : satC sature quand même");
+   return pass("NBN : saturation bornée (" + o.map(function (v) { return v.toFixed(3); }).join("/") + ")");
+}
+
 function test_nbn_hue() {
-   var a = composeNbn(), b = composeNbn({ hueHa: 5 });
+   var a = composeNbn({ hueHa: 0, satC: 1 }), b = composeNbn({ hueHa: 5, satC: 1 });
    var d = hueOf(b.ha) - hueOf(a.ha);
    if (d > 180) d -= 360;
    if (d < -180) d += 360;
    assertNear(d, 5, 1.5, "NBN : hueHa +5 décale la teinte du Hα");
    assertNear(hueOf(b.o3), hueOf(a.o3), 1, "NBN : hueHa ne touche pas l'OIII");
-   var s = composeNbn({ satC: 1.5 });
+   var s = composeNbn({ hueHa: 0, satC: 1.5 });
    assertTrue(s.ha[0] - s.ha[2] > a.ha[0] - a.ha[2], "NBN : satC > 1 sature davantage");
    return pass("NBN : teinte et saturation (Δ " + d.toFixed(2) + "°)");
 }
@@ -194,7 +241,7 @@ function test_nbn_hue() {
 function test_stageB() {
    var before = openWindowIds().length;
    var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs(),
-      test_nbn_colors(), test_nbn_sky(), test_nbn_hue()];
+      test_nbn_colors(), test_nbn_sky(), test_nbn_hue(), test_nbn_hue_pale(), test_nbn_sat_gamut()];
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
    return r.join("\n");
 }

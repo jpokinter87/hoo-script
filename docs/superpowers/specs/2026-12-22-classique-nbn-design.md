@@ -128,3 +128,13 @@ Rien ne change : l'étage B en mode NBN (une copie, NBN, courbes, LHE) doit rest
 
 - Les étoiles de la référence paraissent plus colorées que les nôtres (saturation ×0,45). On compare après calibrage, et on ne change le réglage par défaut des étoiles que si l'utilisateur le demande.
 - DarkStructureEnhance : à recopier plus tard, si les passes LHE ne suffisent pas à creuser les structures sombres.
+
+## Décisions (calibrage, 2026-12-22)
+
+1. **Repli de l'étirement retenu.** Avec `RGB_sl` étirée par MAS, NBN rend toute la nébuleuse d'une seule teinte : 77 % des pixels L > 0,3 entre 210 et 240°, 0 % de rouge, quels que soient les réglages. MAS aplatit le rapport OIII/Hα d'une zone à l'autre. L'étirement statistique lié d'AstroWizard garde ce rapport : NBN sépare alors un bord rouge et un cœur bleu. `RGB_sl` n'est plus gardée. L'étage A garde une copie linéaire `RGB_lin`, et `HOO.nbnInput` en tire au premier besoin `RGB_st` (SXT en mode linéaire, réduction de l'aperçu, `HOO.stretchLinked` vers `nbnTarget` = 0,15, courbe K d'AstroWizard), puis `RGB_n` (NXT). La passe SXT n'est donc pas dans l'étage A : le mode formules ne la paie pas.
+2. **Poids de `hueHa` rapporté à l'écart des canaux** : `w = min(1, 2·(R − max(G,B))/(max − min))`. L'ancien poids, `3·(R − max(G,B))/R`, valait environ 0,2 sur le Hα pâle qui sort de NBN, et une rotation de −20° ne déplaçait la teinte que de 3°.
+3. **Saturation bornée au gamut.** `satC` est réduit pixel par pixel pour qu'aucun canal ne sorte de [0 ; 0,99]. Sans cette borne, `satC` ≥ 3 écrêtait les tons vifs (0,13 %) et, en coupant le bleu à 0, tirait l'orangé vers le jaune.
+4. **`nbnHaBlend` gardé à 0,529.** Il lie les teintes du Hα et de l'OIII : à 0,3, le Hα passe à 17,5° mais l'OIII à 199°. La teinte du Hα est réglée par `hueHa` seul.
+5. **`contrastC` gardé à 0.** À 0,3–0,5, la répartition bascule vers le rouge (47–54 % de rouge, 13–19 % de bleu). L'utilisateur juge d'ailleurs la référence un peu trop contrastée, au point de manger les volutes faibles.
+6. **Valeurs retenues** : `kNc` −2,5, `nbnO3Boost` 1,5, `nbnBrightness` 0,92, `satC` 4, `hueHa` −15, ciel 0,005/0,015/0,045, `nxtRGB` 0,9 (comme AstroWizard ; sans effet sur les mesures, moins de marbrure). Les modes de mélange 2 et 3 de NBN donnent du magenta et du violet : écartés.
+7. **Résultat en pleine résolution** (`run_sh2142`, 29 s) : ciel L 0,065 (RGB 0,043/0,057/0,091) ; Hα 13,9°, s 0,35, L 0,39 ; OIII 213,3°, s 0,33, L 0,49 ; 36/29/35 % ; écrêtage 0,086 %. Toutes les tolérances sont tenues.

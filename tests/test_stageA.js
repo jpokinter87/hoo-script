@@ -21,20 +21,66 @@ function sortedPercentile(a, p) {
    return b[Math.min(b.length - 1, Math.floor(p / 100 * b.length))];
 }
 
-// Entrée du mode NBN : copie de RGB_sl débruitée par NXT, calculée au premier besoin et
-// gardée dans les canaux tant que nxtRGB ne change pas.
+// Entrée du mode NBN : copie linéaire passée dans SXT, étirement lié (RGB_st), puis NXT
+// (RGB_n). Calculée au premier besoin ; RGB_st gardée tant que nbnTarget ne change pas,
+// RGB_n tant que nxtRGB ne change pas.
 function checkNbnInput(ch, info) {
    var opened = openWindowIds().length;
-   var a = HOO.nbnInput(ch, { nxtRGB: 0.7 });
-   assertTrue(a !== ch.RGB_sl && a.mainView.image.isColor && a.visible === false, "entrée NBN : copie cachée en couleur");
-   assertTrue(openWindowIds().length === opened + 1, "entrée NBN : une seule vue ajoutée");
-   var rs = roughness(ch.RGB_sl.mainView.image), ra = roughness(a.mainView.image);
-   info.push("rugosité RGB_sl " + rs.toExponential(2) + " débruitée " + ra.toExponential(2));
+   var a = HOO.nbnInput(ch, { nxtRGB: 0.7, nbnTarget: 0.15 });
+   var st = ch.RGB_st;
+   assertTrue(st && !st.isNull && st.visible === false && st.mainView.image.isColor, "RGB_st : copie cachée en couleur");
+   assertTrue(a !== st && a.mainView.image.isColor && a.visible === false, "entrée NBN : copie cachée en couleur");
+   assertTrue(st.mainView.image.width === ch.Ha_sl.mainView.image.width, "RGB_st à la taille des canaux");
+   assertTrue(openWindowIds().length === opened + 2, "entrée NBN : deux vues ajoutées");
+   var m = HOO.robustStats(st.mainView.image, 1).m;
+   info.push("RGB_st médiane G " + m.toFixed(3));
+   assertTrue(m > 0.05 && m < 0.6, "RGB_st étirée");
+   var rs = roughness(st.mainView.image), ra = roughness(a.mainView.image);
+   info.push("rugosité RGB_st " + rs.toExponential(2) + " débruitée " + ra.toExponential(2));
    assertTrue(ra < rs, "entrée NBN débruitée");
-   assertTrue(HOO.nbnInput(ch, { nxtRGB: 0.7 }) === a, "entrée NBN gardée en cache");
-   var b = HOO.nbnInput(ch, { nxtRGB: 0.3 });
-   assertTrue(b !== a && a.isNull !== false, "nxtRGB changé : nouvelle copie, l'ancienne fermée");
-   assertTrue(openWindowIds().length === opened + 1, "entrée NBN : toujours une seule vue ajoutée");
+   assertTrue(HOO.nbnInput(ch, { nxtRGB: 0.7, nbnTarget: 0.15 }) === a, "entrée NBN gardée en cache");
+   var b = HOO.nbnInput(ch, { nxtRGB: 0.3, nbnTarget: 0.15 });
+   assertTrue(b !== a && a.isNull !== false && ch.RGB_st === st, "nxtRGB changé : NXT refait, RGB_st gardée");
+   var c = HOO.nbnInput(ch, { nxtRGB: 0.3, nbnTarget: 0.25 });
+   assertTrue(c !== b && ch.RGB_st !== st, "nbnTarget changé : étirement refait");
+   assertTrue(HOO.robustStats(ch.RGB_st.mainView.image, 1).m > m, "nbnTarget plus haut : RGB_st plus claire");
+   assertTrue(openWindowIds().length === opened + 2, "entrée NBN : toujours deux vues ajoutées");
+}
+
+// Étirement lié (synthétique 32 × 32) : lignes 0–3 sombres (0,004), 4–27 fond gris (0,02),
+// 28–31 zone rouge. Le fond va à la cible avant normalisation par le maximum.
+function test_stretchLinked() {
+   var S = 32, zone = [[0.004, 0.004, 0.004], [0.02, 0.02, 0.02], [0.2, 0.05, 0.05]];
+   var w = new ImageWindow(S, S, 3, 32, true, true, HOO.uid("test_lin"));
+   try {
+      w.mainView.beginProcess();
+      for (var c = 0; c < 3; c++) {
+         var a = new Float32Array(S * S);
+         for (var y = 0; y < S; y++)
+            for (var x = 0; x < S; x++) a[y * S + x] = zone[y < 4 ? 0 : (y < 28 ? 1 : 2)][c];
+         w.mainView.image.setSamples(a, new Rect(0, 0, S, S), c);
+      }
+      w.mainView.endProcess();
+      HOO.stretchLinked(w.mainView, 0.15);
+      var img = w.mainView.image;
+      function at(y) { return [img.sample(16, y, 0), img.sample(16, y, 1), img.sample(16, y, 2)]; }
+      var dark = at(1), bg = at(16), red = at(30);
+      // Valeur attendue du rouge avant normalisation : même calcul que la formule documentée.
+      var bp = 0.004, md = (0.02 - bp) / (1 - bp), t = 0.15, b = 0.2;
+      function mtf(m, x) { return ((m - 1) * t * x) / (m * (t + x - 1) - t * x); }
+      var r = [(0.2 - bp) / (1 - bp), (0.05 - bp) / (1 - bp), (0.05 - bp) / (1 - bp)];
+      var Y = 0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2];
+      var f = mtf(md, Y) / Y, maxPre = (1 - b) * mtf(md, r[0]) + b * r[0] * f;
+      for (var k = 0; k < 3; k++) {
+         assertNear(dark[k], 0, 1e-5, "étirement lié : zone sombre au point noir, canal " + k);
+         assertNear(bg[k], t / maxPre, 1e-4, "étirement lié : fond à la cible puis normalisé, canal " + k);
+      }
+      assertNear(Math.max(red[0], red[1], red[2]), 1, 1e-5, "étirement lié : maximum normalisé à 1");
+      assertTrue(red[0] > red[1] && Math.abs(red[1] - red[2]) < 1e-5, "étirement lié : la zone rouge reste rouge");
+      return pass("étirement lié (fond " + bg[0].toFixed(4) + ")");
+   } finally {
+      w.forceClose();
+   }
 }
 
 function test_stageA() {
@@ -48,7 +94,7 @@ function test_stageA() {
       var dt = (Date.now() - t0) / 1000;
       info.push("stageA 600 px : " + dt.toFixed(1) + " s");
 
-      var names = ["Ha_sl", "O_n", "O_smooth", "starsRGB", "RGB_sl"];
+      var names = ["Ha_sl", "O_n", "O_smooth", "starsRGB"];
       for (var i = 0; i < names.length; i++) {
          var w = ch[names[i]];
          assertTrue(w && !w.isNull, names[i] + " existe");
@@ -58,17 +104,12 @@ function test_stageA() {
       assertTrue(!ch.Ha_sl.mainView.image.isColor, "Ha_sl en niveaux de gris");
       assertTrue(!ch.O_n.mainView.image.isColor && !ch.O_smooth.mainView.image.isColor, "O_n et O_smooth en niveaux de gris");
       assertTrue(ch.starsRGB.mainView.image.isColor, "étoiles en couleur");
-      assertTrue(ch.RGB_sl.mainView.image.isColor, "RGB_sl en couleur");
-
-      // RGB_sl est la copie RGB sans étoiles : remise des étoiles en screen, son centile
-      // haut remonte nettement.
-      var g = channelSamples(ch.RGB_sl.mainView.image, 1);
-      var sg = channelSamples(ch.starsRGB.mainView.image, 1);
-      var withStars = new Float32Array(g.length);
-      for (var j = 0; j < g.length; j++) withStars[j] = 1 - (1 - g[j]) * (1 - sg[j]);
-      var pSl = sortedPercentile(g, 99.9), pAll = sortedPercentile(withStars, 99.9);
-      info.push("RGB_sl P99.9 " + pSl.toFixed(3) + " / avec étoiles " + pAll.toFixed(3));
-      assertTrue(pSl < pAll - 0.05, "RGB_sl sans étoiles");
+      // RGB_lin : copie linéaire du master, pleine taille ; l'entrée NBN la réduit ensuite.
+      assertTrue(ch.RGB_lin && !ch.RGB_lin.isNull && ch.RGB_lin.visible === false, "RGB_lin existe, cachée");
+      assertTrue(ch.RGB_lin.mainView.image.isColor && ch.RGB_lin.mainView.image.width === 600, "RGB_lin en couleur, 600 px");
+      assertNear(HOO.robustStats(ch.RGB_lin.mainView.image, 1).m, HOO.robustStats(crop.mainView.image, 1).m, 1e-6,
+         "RGB_lin identique au master linéaire");
+      assertTrue(ch.RGB_sl === undefined, "RGB_sl n'est plus gardée");
 
       // Hα étiré : fond proche de la cible MAS (0,12). Le recadrage est très nébuleux,
       // d'où une tolérance large.
@@ -96,5 +137,5 @@ function test_stageA() {
       crop.forceClose();
    }
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
-   return pass("stageA") + " (" + info.join(" ; ") + ")";
+   return pass("stageA") + " (" + info.join(" ; ") + ")\n" + test_stretchLinked();
 }
