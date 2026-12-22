@@ -19,6 +19,8 @@ function calibPrepare(paramsA) {
       var t0 = Date.now();
       var ch = HOO.stageA(src.mainView, paramsA || {});
       for (var k in CAL_IDS) ch[k].mainView.id = CAL_IDS[k];
+      // RGB_lin (entrée du mode NBN) ne sert pas au calibrage : la fermer, sinon elle reste ouverte.
+      if (ch.RGB_lin) ch.RGB_lin.forceClose();
       var tg = ImageWindow.windowById(CAL_TARGET);
       if (!tg || tg.isNull) {
          tg = ImageWindow.open(IC405_V3_STARLESS)[0];

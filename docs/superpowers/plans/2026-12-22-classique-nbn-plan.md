@@ -132,6 +132,11 @@ Avant le code, on relit `describe_process` pour `NarrowbandNormalization`, `Curv
 - IC 405 en Classique : planche JPEG soumise à l'utilisateur (Hα rouge, cœur OIII bleuté visible, ciel sombre). Contrôle visuel seulement.
 - Fidélité de l'aperçu en mode NBN sur SH2-142 : teinte du Hα à ± 3° de la pleine résolution réduite.
 - → **vérifier** : chiffres cités. Commit.
+- **Fait (2026-12-22)** :
+  - `run_ic405` (Orange v3) : PASS en 184 s, chiffres identiques à l'étape 9 du plan initial (teinte Hα 31,7/31,7 ; ciel 0,0898/0,0898 ; cœur 243,1/243,5 ; L Hα 0,350/0,346 ; L cœur 0,648/0,641 ; écrêté 0 %).
+  - IC 405 en Classique (244 s) : Hα 13,4°, ciel L 0,056, cœur 213,2°, L Hα 0,330, L cœur 0,540, écrêté 0,002 %, noirC 0,145. **Écart** : nébuleuse surtout bleue, Hα rouge sombre en bordure, ciel bleu nuit : le Classique, calibré sur SH2-142 (riche en OIII), exagère l'OIII d'IC 405. Accepté par l'utilisateur : « chaque cible a son réglage privilégié ».
+  - Fidélité de l'aperçu NBN sur SH2-142 (1/2, 846 px) : teinte Hα 14,1° contre 13,8° (écart 0,3°) ; étage B 5,2 s au premier appel (entrée NBN comprise).
+  - **Bug du harnais** : `calibPrepare` laissait ouverte la vue `RGB_lin` de l'étage A (ajoutée à l'étape 5). Corrigé dans `tests/calib_ic405.js` ; vérifié : aucune vue ne reste après `calibCleanup`.
 
 ### 8. README et PDF
 - README : les deux modes, les nouveaux réglages, le contrat d'entrée (master nettoyé, pas un empilement brut).
