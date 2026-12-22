@@ -422,3 +422,81 @@ HOO.stageB = function (ch, params) {
       if (ogW && !ogW.isNull) ogW.forceClose();
    }
 };
+
+// ---------------------------------------------------------------------------
+// Étoiles et chaîne complète
+// ---------------------------------------------------------------------------
+
+HOO.DEFAULTS_OUT = {
+   starsSat: 0.45,      // saturation des étoiles autour de leur moyenne (1 = inchangée)
+   starsF: 1,           // intensité des étoiles (1 = pleine, préférée)
+   keepStarless: false, // garder aussi la vue sans étoiles
+   show: true           // afficher les vues produites
+};
+
+// Ajoute les étoiles (désaturées) à hooView, en screen : 1 − (1 − HOO)·(1 − f·étoiles).
+// starsView n'est pas modifiée.
+HOO.addStars = function (hooView, starsView, params) {
+   var p = HOO.withDefaults(params, HOO.DEFAULTS_OUT);
+   var S = starsView.id, n = HOO.num;
+   var mean = "((" + S + "[0] + " + S + "[1] + " + S + "[2])/3)";
+   var star = "max(0, " + mean + " + " + n(p.starsSat) + "*(" + S + " - " + mean + "))";
+   var pm = new PixelMath;
+   pm.expression = "1 - (1 - $T)*(1 - " + n(p.starsF) + "*" + star + ")";
+   pm.useSingleExpression = true;
+   pm.createNewImage = false;
+   pm.truncate = true;
+   pm.truncateLower = 0;
+   pm.truncateUpper = 1;
+   pm.rescale = false;
+   HOO.checkAbort();
+   if (!pm.executeOn(hooView, false))
+      throw new Error("PixelMath (recombinaison des étoiles) a échoué.");
+};
+
+// Premier identifiant libre parmi base, base_2, base_3…
+HOO.freeId = function (base) {
+   var id = base, i = 1;
+   while (HOO.viewExists(id))
+      id = base + "_" + (++i);
+   return id;
+};
+
+// Chaîne complète : master RGB linéaire → vue <id>_HOO (et <id>_HOO_starless en option).
+// params : préréglage (params.preset, « orangeV3 » par défaut) complété par les réglages
+// des étages A et B et de DEFAULTS_OUT. La vue source n'est jamais modifiée.
+// Rend { hoo, starless, thresholds } (starless vaut null sans keepStarless).
+HOO.process = function (srcView, params) {
+   params = params || {};
+   if (!srcView.image.isColor)
+      throw new Error("L'image doit être un master RGB couleur (linéaire).");
+   var preset = HOO.PRESETS[params.preset || "orangeV3"];
+   if (!preset)
+      throw new Error("Préréglage inconnu : " + params.preset);
+   var p = HOO.withDefaults(params,
+      HOO.withDefaults(HOO.DEFAULTS_OUT, HOO.withDefaults(preset, HOO.DEFAULTS_A)));
+
+   var ch = null, b = null, starless = null;
+   try {
+      ch = HOO.stageA(srcView, p);
+      b = HOO.stageB(ch, p);
+      if (p.keepStarless)
+         starless = HOO.newImage(b.window.mainView, "$T", "HOO_sl_copy", 0);
+      HOO.addStars(b.window.mainView, ch.starsRGB.mainView, p);
+
+      b.window.mainView.id = HOO.freeId(srcView.id + "_HOO");
+      if (starless)
+         starless.mainView.id = HOO.freeId(srcView.id + "_HOO_starless");
+      if (p.show) {
+         b.window.show();
+         if (starless) starless.show();
+      }
+      return { hoo: b.window, starless: starless, thresholds: b.thresholds };
+   } catch (e) {
+      if (b && !b.window.isNull) b.window.forceClose();
+      if (starless && !starless.isNull) starless.forceClose();
+      throw e;
+   } finally {
+      HOO.disposeChannels(ch);
+   }
+};
