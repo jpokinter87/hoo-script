@@ -302,3 +302,123 @@ HOO.disposeChannels = function (ch) {
       if (ch[k] && ch[k].isNull === false)
          ch[k].forceClose();
 };
+
+// ---------------------------------------------------------------------------
+// Étage B : composition (rapide, PixelMath + LHE)
+// ---------------------------------------------------------------------------
+
+// Réglages communs aux préréglages : seuils automatiques et contraste local.
+// Les valeurs k sont PROVISOIRES : elles seront calibrées sur IC 405 (étape 6 du plan).
+HOO.DEFAULTS_B = {
+   kN: -0.5,  pW: 99.9,          // point noir / point blanc du Hα
+   kO: 0.5,   kA: 5,             // seuil et largeur de rampe de l'OIII fin
+   kG: 0,     wG: 3,             // porte et largeur de l'OIII lissé
+   lhe1: true, lhe1Radius: 128, lhe1Slope: 1.5, lhe1Amount: 0.35,
+   lhe2: true, lhe2Radius: 40,  lhe2Slope: 1.4, lhe2Amount: 0.25,
+   scale: 1
+};
+
+// Coefficients de couleur (voir la spécification, formules « Orange v3 »).
+HOO.PRESETS = {
+   orangeV3: HOO.withDefaults({
+      gammaHa: 0.3, gammaO: 0.5,
+      aR: 0.15,                  // baisse du rouge là où il y a de l'OIII
+      gH: 0.56, gA: 0.1, gO: 0.26,
+      bH: 0.07, bO: 1, aB: 0.4,  // aB : baisse du bleu de l'OIII là où le Hα est fort
+      b: 0.095, skyR: 1, skyG: 0.97, skyB: 0.9
+   }, HOO.DEFAULTS_B),
+   classic: HOO.withDefaults({
+      gammaHa: 0.3, gammaO: 0.5,
+      aR: 0,
+      gH: 0, gA: 0, gO: 1,
+      bH: 0, bO: 1, aB: 0,
+      b: 0, skyR: 1, skyG: 1, skyB: 1
+   }, HOO.DEFAULTS_B)
+};
+
+HOO.lhe = function (view, radius, slope, amount) {
+   var P = new LocalHistogramEqualization;
+   P.radius = Math.max(8, Math.round(radius));
+   P.slopeLimit = slope;
+   P.amount = amount;
+   P.circularKernel = true;
+   HOO.checkAbort();
+   if (!P.executeOn(view, false))
+      throw new Error("LocalHistogramEqualization a échoué sur " + view.id);
+};
+
+// Nombre écrit pour PixelMath (pas de notation exponentielle ambiguë).
+HOO.num = function (x) {
+   return Number(x).toFixed(8);
+};
+
+// Compose l'image HOO sans étoiles depuis les canaux de l'étage A.
+// p : un préréglage (HOO.PRESETS.*), éventuellement modifié ; seuils manuels possibles.
+// Rend { window, thresholds } ; window est une ImageWindow cachée à fermer par l'appelant.
+HOO.stageB = function (ch, params) {
+   var p = HOO.withDefaults(params, HOO.PRESETS.orangeV3);
+   var n = HOO.num;
+   var t = HOO.thresholds({
+      Ha: ch.Ha_sl.mainView.image,
+      O_n: ch.O_n.mainView.image,
+      O_smooth: ch.O_smooth.mainView.image
+   }, p);
+
+   var idHa = ch.Ha_sl.mainView.id, idOn = ch.O_n.mainView.id, idOs = ch.O_smooth.mainView.id;
+   var hW = null, ogW = null, out = null;
+   try {
+      // h : Hα normalisé puis courbé.
+      hW = HOO.newImage(ch.Ha_sl.mainView,
+         "mtf(" + n(p.gammaHa) + ", min(1, max(0, (" + idHa + " - " + n(t.noirHa) + ")/" + n(t.blancHa - t.noirHa) + ")))",
+         "h", 2);
+      var idH = hW.mainView.id;
+
+      // O_g : OIII fin, limité aux zones où l'OIII lissé a du signal et où le Hα est présent.
+      ogW = HOO.newImage(ch.Ha_sl.mainView,
+         "mtf(" + n(p.gammaO) + ", min(1, max(0, (" + idOn + " - " + n(t.seuilO) + ")/" + n(t.ampO) + ")))" +
+         " * min(1, max(0, (" + idOs + " - " + n(t.porteO) + ")/" + n(t.largeurO) + "))" +
+         " * min(1, 2*" + idH + ")",
+         "Og", 2);
+      var idOg = ogW.mainView.id;
+
+      var k = n(0.95 * (1 - p.b));
+      var R = n(p.skyR * p.b) + " + " + k + "*" + idH + "*(1 - " + n(p.aR) + "*" + idOg + ")";
+      var G = n(p.skyG * p.b) + " + " + k + "*(" + n(p.gH) + "*" + idH + "*(1 - " + n(p.gA) + "*" + idOg + ") + " +
+         n(p.gO) + "*" + idOg + ")";
+      var B = n(p.skyB * p.b) + " + " + k + "*(" + n(p.bH) + "*" + idH + " + " + n(p.bO) + "*" + idOg +
+         "*(1 - " + n(p.aB) + "*" + idH + "))";
+
+      var id = HOO.uid("HOO_sl");
+      var pm = new PixelMath;
+      pm.useSingleExpression = false;
+      pm.expression = R;
+      pm.expression1 = G;
+      pm.expression2 = B;
+      pm.createNewImage = true;
+      pm.showNewImage = false;
+      pm.newImageId = id;
+      pm.newImageColorSpace = 1; // RGB
+      pm.newImageSampleFormat = 4;
+      pm.truncate = true;
+      pm.truncateLower = 0;
+      pm.truncateUpper = 1;
+      pm.rescale = false;
+      if (!pm.executeOn(ch.Ha_sl.mainView, false))
+         throw new Error("PixelMath (composition HOO) a échoué.");
+      out = ImageWindow.windowById(id);
+      if (!out || out.isNull)
+         throw new Error("Vue de composition introuvable : " + id);
+
+      // Contraste local, rayons mis à l'échelle de l'aperçu.
+      if (p.lhe1) HOO.lhe(out.mainView, p.lhe1Radius * p.scale, p.lhe1Slope, p.lhe1Amount);
+      if (p.lhe2) HOO.lhe(out.mainView, p.lhe2Radius * p.scale, p.lhe2Slope, p.lhe2Amount);
+
+      return { window: out, thresholds: t };
+   } catch (e) {
+      if (out && !out.isNull) out.forceClose();
+      throw e;
+   } finally {
+      if (hW && !hW.isNull) hW.forceClose();
+      if (ogW && !ogW.isNull) ogW.forceClose();
+   }
+};

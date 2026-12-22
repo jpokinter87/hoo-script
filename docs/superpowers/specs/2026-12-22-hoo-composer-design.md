@@ -93,7 +93,7 @@ b = 0.095 (piédestal du ciel)
 
 Le préréglage **« Classique »** donne R = h, G = B = o, sans piédestal. Ce sont les mêmes formules avec gH = bH = aR = aB = 0, gO = bO = 1 et b = 0.
 
-Tous les coefficients sont des curseurs : γ_Hα, γ_O, aR, gH, gO, bH, bO, aB, b. Un sélecteur de préréglage les remplit. Toucher un curseur fait passer le préréglage à « Personnalisé ».
+Tous les coefficients sont des curseurs : γ_Hα, γ_O, aR, gH, gO, bH, bO, aB, b. Le 0,1 de la formule du vert est devenu un réglage, `gA` (0 dans « Classique »), le 2026-12-22 à l'étape 4. Un sélecteur de préréglage les remplit. Toucher un curseur fait passer le préréglage à « Personnalisé ».
 
 **Contraste local.** Deux passes de LHE, chacune activable :
 - passe 1 : rayon 128, pente 1,5, quantité 0,35 ;
