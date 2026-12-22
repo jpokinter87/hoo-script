@@ -277,6 +277,7 @@ HOO.DEFAULTS_A = {
    nxtO: 0.7,                // NXT sur l'OIII sans étoiles (base de O_smooth)
    nxtOn: 0.95,              // NXT sur l'OIII fin (O_n)
    nxtOnDetail: 0.1,
+   nxtRGB: 0.7,              // NXT sur le RGB sans étoiles, entrée du mode NBN (HOO.nbnInput)
    sigmaSmooth: 12,          // px, pleine résolution
    sigmaFine: 2.5,
    scale: 1,                 // échelle de la source par rapport à la pleine résolution (ROI, rayons)
@@ -295,7 +296,7 @@ HOO.binWindow = function (w, f) {
 };
 
 // Calcule les canaux étirés et sans étoiles depuis un master RGB linéaire.
-// Rend { Ha_sl, O_n, O_smooth, starsRGB } : des ImageWindow cachées, à libérer
+// Rend { Ha_sl, O_n, O_smooth, starsRGB, RGB_sl } : des ImageWindow cachées, à libérer
 // avec HOO.disposeChannels. La vue source n'est jamais modifiée.
 HOO.stageA = function (srcView, params) {
    var p = HOO.withDefaults(params, HOO.DEFAULTS_A);
@@ -304,7 +305,6 @@ HOO.stageA = function (srcView, params) {
    if (!HOO.hasSXT())
       throw new Error("StarXTerminator est requis : il n'est pas installé.");
 
-   var temps = [];   // fenêtres intermédiaires à fermer dans tous les cas
    var out = {};
    try {
       // 1. Extraction du Hα linéaire et mesure de son fond.
@@ -328,8 +328,9 @@ HOO.stageA = function (srcView, params) {
       var k = p.scale * ha.mainView.image.width / srcView.image.width;
 
       // 4. Étoiles RGB naturelles : copie étirée (saturation MAS active), puis SXT.
+      // La copie, devenue sans étoiles, est gardée : c'est l'entrée du mode NBN.
       var rgb = HOO.newImage(srcView, "$T", "RGB", 0);
-      temps.push(rgb);
+      out.RGB_sl = rgb;
       HOO.stretchMAS(rgb.mainView, p, true, roi);
       HOO.binWindow(rgb, p.bin);
       out.starsRGB = HOO.removeStars(rgb.mainView, true);
@@ -353,10 +354,26 @@ HOO.stageA = function (srcView, params) {
    } catch (e) {
       HOO.disposeChannels(out);
       throw e;
-   } finally {
-      for (var i = 0; i < temps.length; i++)
-         if (!temps[i].isNull) temps[i].forceClose();
    }
+};
+
+// Entrée du mode NBN : copie de RGB_sl débruitée par NXT (p.nxtRGB). Calculée au premier
+// besoin et gardée dans ch (ch.RGB_n) tant que nxtRGB ne change pas : le mode formules ne
+// paie pas ce NXT, et changer de préréglage ne relance pas l'étage A.
+HOO.nbnInput = function (ch, p) {
+   if (ch.RGB_n && !ch.RGB_n.isNull && ch.RGB_nKey === p.nxtRGB) return ch.RGB_n;
+   if (ch.RGB_n && !ch.RGB_n.isNull) ch.RGB_n.forceClose();
+   ch.RGB_n = null;
+   var w = HOO.newImage(ch.RGB_sl.mainView, "$T", "RGB_n", 0);
+   try {
+      HOO.denoise(w.mainView, p.nxtRGB, 0.15);
+   } catch (e) {
+      w.forceClose();
+      throw e;
+   }
+   ch.RGB_n = w;
+   ch.RGB_nKey = p.nxtRGB;
+   return w;
 };
 
 HOO.disposeChannels = function (ch) {

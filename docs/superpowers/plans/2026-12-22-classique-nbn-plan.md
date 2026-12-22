@@ -56,6 +56,10 @@ Règles :
   - après `disposeChannels`, aucune vue ne reste ouverte.
 - → **vérifier** : PASS, avec le temps de l'étage A noté dans les deux modes. Commit.
 
+**Résultat (2026-12-22).** La suite rapide passe : 28 PASS, et seules les 4 vues de l'utilisateur restent ouvertes. Recadrage IC 405 : centile 99,9 de `RGB_sl` à 0,149, contre 0,689 une fois les étoiles remises en screen ; rugosité 3,18e-3, puis 1,13e-3 après NXT. Master SH2-142 en pleine résolution (1692²) : étage A 19,8 s, NXT de l'entrée NBN 2,9 s, deuxième appel en cache 0 s.
+
+Écart avec le plan : le NXT de `RGB_sl` ne se fait pas dans l'étage A. Il se fait dans `HOO.nbnInput(ch, p)`, une copie débruitée calculée au premier besoin et gardée dans `ch.RGB_n`. Elle n'est recalculée que si `nxtRGB` change. Ainsi, l'étage A ne dépend pas du mode, et l'aperçu passe d'un préréglage à l'autre sans relancer l'étage A, comme le demande la spécification. Orange v3 ne paie aucun NXT de plus. `nxtRGB` (0,7) est rangé dans `DEFAULTS_A`, mais pas dans `STAGE_A_KEYS`. Le tableau `temps` de l'étage A, devenu inutile, a été retiré.
+
 ### 3. Étage B en mode NBN
 `HOO.stageBNbn(ch, p)`, sur une copie de `RGB_sl` :
 1. Point noir `noirC = m_L + kNc·s_L` (on peut l'imposer avec `noirC_on`/`noirC_val`, ajouté à `MANUAL_THRESHOLDS`), puis courbe de contraste `contrastC` (MTF ou CurvesTransformation à un point).
