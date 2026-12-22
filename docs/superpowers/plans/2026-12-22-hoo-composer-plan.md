@@ -148,6 +148,18 @@ Ce que l'essai a appris : le dialogue est **modal**. Tant qu'il est ouvert, PixI
 - La teinte médiane du cœur n'est pas un bon critère : le cœur est presque neutre et la médiane d'un angle bascule (24,9° pour l'aperçu, alors que l'image montre bien le bleu-gris).
 - Suite rapide : 24 PASS. Pleine résolution inchangée : `run_ic405` PASS, mêmes mesures qu'aux étapes 6 et 7.
 
+### 8 bis. Zoom de l'aperçu et niveaux de réglages
+Voir la section « Améliorations demandées après l'étape 8 » de la spécification.
+1. **Niveaux de réglages.** Test d'abord, dans `test_settings` et `test_dialog` :
+   - exactement 8 réglages numériques marqués `simple`, plus `keepStarless` ;
+   - en simplifié, les contrôles non marqués sont masqués, ainsi que le groupe « Canaux » ;
+   - la bascule ne change ni l'état ni le préréglage reconnu ;
+   - `expert` est mémorisé, et `matchPreset` l'ignore.
+
+   Code : drapeau `simple` dans `HOO.PARAMS`, case « Mode expert », méthode `applyLevel()`, clé `expert` dans les réglages mémorisés.
+2. **Zoom.** Le calcul des niveaux et de la position de défilement va dans des fonctions pures, testées : `zoomAt(niveau, point)` garde fixe le point sous la souris, et le défilement est borné. Ensuite : liste déroulante des niveaux, molette (`onMouseWheel`), glisser (`onMousePress`, `onMouseMove`, `onMouseRelease`), dessin à l'échelle du niveau.
+3. → **vérifier** : suite rapide PASS. Puis l'utilisateur essaie depuis le menu : bascule simplifié / expert, zoom aux différents niveaux, molette et glisser. Commit.
+
 ### 9. Finitions
 - README : installation, description des réglages, limites (entrée linéaire couleur seulement).
 - On relance tous les tests, puis le test d'IC 405.

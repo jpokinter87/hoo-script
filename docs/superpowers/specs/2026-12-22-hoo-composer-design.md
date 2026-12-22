@@ -162,3 +162,18 @@ Les derniers réglages sont conservés avec `Settings` de PixInsight et recharg�
   | Luminosité du cœur | 0,648 | 0,641 |
 - **Écart visuel restant** : les étoiles sont un peu moins brillantes et moins nombreuses que dans la v3. La v3 tirait ses étoiles du RGB final (courbes, région de fond manuelle), alors que le script part d'un RGB étiré par MAS seul.
 - **Validation de l'utilisateur** (2026-12-22) : la comparaison avec la v3 est jugée « parfaite ». Les étoiles restent telles quelles, sans réglage d'éclat supplémentaire.
+
+## Améliorations demandées après l'étape 8 (2026-12-22, choix validés par l'utilisateur)
+
+### Zoom de l'aperçu
+- Le zoom porte sur la **copie réduite** déjà calculée : il est instantané et ne relance aucun calcul. Au-delà de 1:1, il agrandit les pixels de la copie, sans détail supplémentaire. Un calcul en pleine résolution d'une zone a été écarté.
+- Niveaux : Ajusté, 1:4, 1:2, 1:1, 2:1, 4:1. Une liste déroulante remplace la case « Ajuster à la fenêtre ».
+- Molette : niveau suivant ou précédent, centré sur le point sous la souris. Bouton gauche maintenu : déplacement de l'image.
+- Le niveau et la position sont gardés quand on relance l'aperçu.
+
+### Deux niveaux de réglages
+- Une case « Mode expert », à côté du préréglage, bascule entre les deux niveaux. Son état est mémorisé, mais il ne compte pas pour reconnaître un préréglage.
+- **Niveau simplifié** : il montre 8 réglages existants, inchangés : courbe du Hα (`gammaHa`), courbe de l'OIII (`gammaO`), point noir Hα (`kN`), piédestal du ciel (`b`), quantités des deux passes LHE (`lhe1Amount`, `lhe2Amount`), intensité et saturation des étoiles (`starsF`, `starsSat`). S'y ajoute l'option de sortie « Garder aussi la vue sans étoiles ».
+- Les groupes restent les mêmes. En simplifié, une ligne non marquée est masquée, et un groupe sans ligne visible aussi (« Canaux » disparaît). Les seuils imposés ne sont visibles qu'en expert.
+- Les réglages masqués **gardent leur valeur**, celle du préréglage ou la dernière choisie en expert : le passage d'un niveau à l'autre ne change jamais le rendu. Le préréglage affiché, « Valeurs par défaut », « Aperçu » et « Appliquer » se comportent de la même façon dans les deux niveaux.
+- Dans `HOO.PARAMS`, les réglages simplifiés portent `simple: true`.
