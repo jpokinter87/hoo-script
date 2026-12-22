@@ -115,6 +115,13 @@ Exigences :
 - boutons « Valeurs par défaut », « Appliquer » et « Fermer » ;
 - les réglages sont mémorisés avec `Settings`, sous la clé `HOOComposer/`.
 
+Faits appris en réalisant l'étape (2026-12-22) :
+- PixInsight 1.9.5 exécute `run_pjsr` sur le **runtime V8**. Le dialogue est donc écrit pour V8 : `#engine v8`, `class HOODialog extends Dialog`, aucun `#include <pjsr/*.jsh>`, et des constantes `TextAlignment.*`, `StdIcon.*`, `DataType.*`. `NumericControl` et `SectionBar` y sont natifs. L'ancien patron `__base__` échoue (« class constructor cannot be invoked without 'new' »). Voir la documentation `/opt/PixInsight/doc/docs/PJSR/PJSR.html`, section 9.
+- Le contrôle `ImageView`, décrit dans cette documentation, **n'existe pas** dans la 1.9.5. C'est à prendre en compte pour l'aperçu (étape 8).
+- Le modèle des réglages (`HOO.PARAMS`, `presetParams`, `matchPreset`, `toProcessParams`, `saveSettings`, `loadSettings`) est dans `HOOCore.js`, testé par `tests/test_settings.js`.
+- Le dialogue se teste sans être affiché. `node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js` résout `#define` et `#include` et retire `main();`. `tests/test_dialog.js` construit ensuite le dialogue, simule les actions et compare « Appliquer » à `HOO.process`.
+- `HOO.process` n'est pas strictement reproductible, à cause de SXT et NXT. Mesuré sur le recadrage : écart maximal de 0,008, seuils identiques à 1e-6 près. Les comparaisons se font donc avec une tolérance.
+
 → **vérifier** : l'utilisateur lance le script depuis le menu après l'avoir installé (*Feature Scripts > Add* sur `src/`). Le résultat « Appliquer » sur IC 405 est identique à celui de l'étape 6 (même mesure). Les réglages sont relus après fermeture puis réouverture. Commit.
 
 ### 8. Aperçu

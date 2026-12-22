@@ -547,3 +547,151 @@ HOO.process = function (srcView, params) {
       HOO.disposeChannels(ch);
    }
 };
+
+// ---------------------------------------------------------------------------
+// Modèle de réglages du dialogue (testable sans interface)
+// ---------------------------------------------------------------------------
+
+// Préréglages proposés, dans l'ordre du sélecteur.
+HOO.PRESET_NAMES = ["orangeV3", "classic"];
+HOO.PRESET_LABELS = { orangeV3: "Orange v3", classic: "Classique", custom: "Personnalisé" };
+
+// Seuils réglables à la main : <nom>_on (case cochée) et <nom>_val (valeur imposée).
+HOO.MANUAL_THRESHOLDS = ["noirHa", "blancHa", "seuilO", "ampO", "porteO", "largeurO"];
+
+// Réglages affichés par le dialogue. type : "num" (curseur) ou "bool" (case).
+// noPreset : ne compte pas pour reconnaître un préréglage.
+HOO.PARAMS = [
+   { group: "A", key: "kLeak", label: "Fuite du Hα dans l'OIII", min: 0, max: 1, prec: 3 },
+   { group: "A", key: "masTarget", label: "MAS : fond visé", min: 0.02, max: 0.4, prec: 3 },
+   { group: "A", key: "masAggressiveness", label: "MAS : agressivité", min: 0, max: 1, prec: 2 },
+   { group: "A", key: "masDRC", label: "MAS : compression", min: 0, max: 1, prec: 2 },
+   { group: "A", key: "masContrastRecovery", label: "MAS : récupération du contraste", min: 0, max: 2, prec: 2 },
+   { group: "A", key: "masROIAuto", label: "Région de fond automatique", type: "bool" },
+   { group: "A", key: "roiSize", label: "Côté de la région de fond (px)", min: 50, max: 1000, prec: 0 },
+   { group: "A", key: "nxtHa", label: "NXT sur le Hα", min: 0, max: 1, prec: 2 },
+   { group: "A", key: "nxtO", label: "NXT sur l'OIII lissé", min: 0, max: 1, prec: 2 },
+   { group: "A", key: "nxtOn", label: "NXT sur l'OIII fin", min: 0, max: 1, prec: 2 },
+   { group: "A", key: "nxtOnDetail", label: "NXT OIII fin : détail", min: 0, max: 1, prec: 2 },
+   { group: "A", key: "sigmaSmooth", label: "Flou de l'OIII lissé (σ px)", min: 0, max: 50, prec: 1 },
+   { group: "A", key: "sigmaFine", label: "Flou de l'OIII fin (σ px)", min: 0, max: 10, prec: 2 },
+
+   { group: "T", key: "kN", label: "Point noir Hα (kN)", min: -3, max: 5, prec: 2 },
+   { group: "T", key: "pW", label: "Point blanc Hα : centile", min: 90, max: 100, prec: 3 },
+   { group: "T", key: "fW", label: "Point blanc Hα : marge (fW)", min: 0.5, max: 2, prec: 2 },
+   { group: "T", key: "kO", label: "Seuil de l'OIII fin (kO)", min: -3, max: 10, prec: 2 },
+   { group: "T", key: "kA", label: "Rampe de l'OIII fin (kA)", min: 0.5, max: 20, prec: 2 },
+   { group: "T", key: "kG", label: "Porte de l'OIII lissé (kG)", min: -3, max: 10, prec: 2 },
+   { group: "T", key: "wG", label: "Largeur de la porte (wG)", min: 0.1, max: 10, prec: 2 },
+
+   { group: "B", key: "gammaHa", label: "Courbe du Hα (γ)", min: 0.01, max: 0.99, prec: 3 },
+   { group: "B", key: "gammaO", label: "Courbe de l'OIII (γ)", min: 0.01, max: 0.99, prec: 3 },
+   { group: "B", key: "aR", label: "R : baisse sous l'OIII (aR)", min: 0, max: 1, prec: 3 },
+   { group: "B", key: "gH", label: "V : part du Hα (gH)", min: 0, max: 2, prec: 3 },
+   { group: "B", key: "gA", label: "V : baisse sous l'OIII (gA)", min: 0, max: 1, prec: 3 },
+   { group: "B", key: "gO", label: "V : part de l'OIII (gO)", min: 0, max: 2, prec: 3 },
+   { group: "B", key: "bH", label: "B : part du Hα (bH)", min: 0, max: 2, prec: 3 },
+   { group: "B", key: "bO", label: "B : part de l'OIII (bO)", min: 0, max: 2, prec: 3 },
+   { group: "B", key: "aB", label: "B : baisse sous le Hα fort (aB)", min: 0, max: 1, prec: 3 },
+   { group: "B", key: "b", label: "Piédestal du ciel (b)", min: 0, max: 0.3, prec: 3 },
+   { group: "B", key: "skyR", label: "Ciel : R", min: 0, max: 1.5, prec: 2 },
+   { group: "B", key: "skyG", label: "Ciel : V", min: 0, max: 1.5, prec: 2 },
+   { group: "B", key: "skyB", label: "Ciel : B", min: 0, max: 1.5, prec: 2 },
+
+   { group: "C", key: "lhe1", label: "Passe LHE 1", type: "bool" },
+   { group: "C", key: "lhe1Radius", label: "LHE 1 : rayon (px)", min: 8, max: 512, prec: 0 },
+   { group: "C", key: "lhe1Slope", label: "LHE 1 : pente", min: 1, max: 5, prec: 2 },
+   { group: "C", key: "lhe1Amount", label: "LHE 1 : quantité", min: 0, max: 1, prec: 2 },
+   { group: "C", key: "lhe2", label: "Passe LHE 2", type: "bool" },
+   { group: "C", key: "lhe2Radius", label: "LHE 2 : rayon (px)", min: 8, max: 512, prec: 0 },
+   { group: "C", key: "lhe2Slope", label: "LHE 2 : pente", min: 1, max: 5, prec: 2 },
+   { group: "C", key: "lhe2Amount", label: "LHE 2 : quantité", min: 0, max: 1, prec: 2 },
+
+   { group: "S", key: "starsSat", label: "Saturation des étoiles", min: 0, max: 1.5, prec: 2 },
+   { group: "S", key: "starsF", label: "Intensité des étoiles", min: 0.5, max: 1, prec: 2 },
+
+   { group: "O", key: "keepStarless", label: "Garder aussi la vue sans étoiles", type: "bool", noPreset: true }
+];
+
+// Réglages complets d'un préréglage, à plat : étages A et B, sortie, seuils automatiques.
+HOO.presetParams = function (name) {
+   var p = HOO.withDefaults(HOO.DEFAULTS_OUT, HOO.withDefaults(HOO.PRESETS[name], HOO.DEFAULTS_A));
+   delete p.scale;
+   delete p.show;
+   delete p.masROI;
+   p.masROIAuto = true;
+   p.preset = name;
+   for (var i = 0; i < HOO.MANUAL_THRESHOLDS.length; i++) {
+      p[HOO.MANUAL_THRESHOLDS[i] + "_on"] = false;
+      p[HOO.MANUAL_THRESHOLDS[i] + "_val"] = 0;
+   }
+   return p;
+};
+
+// Nom du préréglage dont s a toutes les valeurs, sinon "custom".
+HOO.matchPreset = function (s) {
+   for (var n = 0; n < HOO.PRESET_NAMES.length; n++) {
+      var ref = HOO.presetParams(HOO.PRESET_NAMES[n]);
+      var same = true;
+      for (var i = 0; i < HOO.PARAMS.length && same; i++) {
+         var d = HOO.PARAMS[i];
+         if (d.noPreset) continue;
+         same = d.type === "bool" ? s[d.key] === ref[d.key] : Math.abs(s[d.key] - ref[d.key]) < 1e-9;
+      }
+      for (var j = 0; j < HOO.MANUAL_THRESHOLDS.length && same; j++)
+         if (s[HOO.MANUAL_THRESHOLDS[j] + "_on"]) same = false;
+      if (same) return HOO.PRESET_NAMES[n];
+   }
+   return "custom";
+};
+
+// Réglages du dialogue → paramètres de HOO.process.
+HOO.toProcessParams = function (s) {
+   var p = HOO.withDefaults(s, {});
+   p.masROI = s.masROIAuto ? "auto" : null;
+   delete p.masROIAuto;
+   for (var i = 0; i < HOO.MANUAL_THRESHOLDS.length; i++) {
+      var t = HOO.MANUAL_THRESHOLDS[i];
+      if (s[t + "_on"]) p[t] = s[t + "_val"];
+      delete p[t + "_on"];
+      delete p[t + "_val"];
+   }
+   return p;
+};
+
+HOO.SETTINGS_PREFIX = "HOOComposer/";
+
+// Clés mémorisées, sans préfixe.
+HOO.settingsKeys = function () {
+   var keys = ["preset"];
+   for (var i = 0; i < HOO.PARAMS.length; i++) keys.push(HOO.PARAMS[i].key);
+   for (var j = 0; j < HOO.MANUAL_THRESHOLDS.length; j++)
+      keys.push(HOO.MANUAL_THRESHOLDS[j] + "_on", HOO.MANUAL_THRESHOLDS[j] + "_val");
+   return keys;
+};
+
+HOO.settingType = function (s, key) {
+   if (key === "preset") return DataType.UCString;
+   return typeof s[key] === "boolean" ? DataType.Boolean : DataType.Real64;
+};
+
+HOO.saveSettings = function (s, prefix) {
+   prefix = prefix || HOO.SETTINGS_PREFIX;
+   var keys = HOO.settingsKeys();
+   for (var i = 0; i < keys.length; i++)
+      Settings.write(prefix + keys[i], HOO.settingType(s, keys[i]), s[keys[i]]);
+};
+
+// Réglages mémorisés ; une valeur absente prend celle du préréglage mémorisé (Orange v3 sinon).
+HOO.loadSettings = function (prefix) {
+   prefix = prefix || HOO.SETTINGS_PREFIX;
+   var name = Settings.read(prefix + "preset", DataType.UCString);
+   if (!Settings.lastReadOK || !HOO.PRESETS[name]) name = "orangeV3";
+   var s = HOO.presetParams(name);
+   var keys = HOO.settingsKeys();
+   for (var i = 1; i < keys.length; i++) {
+      var v = Settings.read(prefix + keys[i], HOO.settingType(s, keys[i]));
+      if (Settings.lastReadOK) s[keys[i]] = v;
+   }
+   return s;
+};
