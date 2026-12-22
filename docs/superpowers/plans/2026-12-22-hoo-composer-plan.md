@@ -139,7 +139,7 @@ Ce que l'essai a appris : le dialogue est **modal**. Tant qu'il est ouvert, PixI
   - aucune vue ne reste ouverte après fermeture.
 - Commit.
 
-**Résultat (2026-12-22, en attente de l'essai de l'utilisateur).**
+**Résultat (2026-12-22, validé par l'utilisateur : « l'aperçu marche »).** Améliorations demandées à l'essai : un zoom dans l'aperçu, et deux niveaux de réglages (simplifié / expert). À spécifier avant l'étape 9.
 - Écart avec le plan : la copie réduite **n'est pas** faite avant l'étage A. MAS s'adapte au bruit du fond, que la réduction diminue : sur une copie réduite d'abord, il étirait bien plus fort (médiane du Hα 0,232 contre 0,163), et le cœur OIII disparaissait. L'étage A étire donc en pleine résolution (MAS : 0,8 s par canal), puis réduit d'un facteur entier (`p.bin`, `HOO.binWindow`) avant SXT et NXT. Les rayons des flous suivent la réduction.
 - Piste écartée : mettre à l'échelle le `scaleSeparation` de MAS ne changeait rien.
 - Défaut trouvé et corrigé : `HOO.lhe` ramenait le rayon à 8 px, alors que LHE refuse moins de 16 px (erreur à l'échelle 1/7, et en pleine résolution avec le curseur au minimum). Plancher à 16 px, curseurs LHE à 16 px au moins.
