@@ -52,7 +52,7 @@ HOO.percentile = function (img, p, channel) {
 };
 
 // Seuils de la composition, calculés depuis le fond de chaque canal :
-//   noirHa  = m(Ha) + kN·s(Ha)         blancHa  = centile pW de Ha
+//   noirHa  = m(Ha) + kN·s(Ha)         blancHa  = noirHa + fW·(centile pW de Ha − noirHa)
 //   seuilO  = m(O_n) + kO·s(O_n)       ampO     = kA·s(O_n)
 //   porteO  = m(O_smooth) + kG·s(O_smooth)   largeurO = wG·s(O_smooth)
 // Un paramètre numérique de même nom (p.noirHa, p.porteO…) force la valeur (mode manuel).
@@ -67,12 +67,15 @@ HOO.thresholds = function (chans, p) {
 
    var t = {
       noirHa: manual("noirHa") ? p.noirHa : ha.m + p.kN * ha.s,
-      blancHa: manual("blancHa") ? p.blancHa : HOO.percentile(chans.Ha, p.pW),
+      blancHa: null,
       seuilO: manual("seuilO") ? p.seuilO : on.m + p.kO * on.s,
       ampO: manual("ampO") ? p.ampO : p.kA * on.s,
       porteO: manual("porteO") ? p.porteO : os.m + p.kG * os.s,
       largeurO: manual("largeurO") ? p.largeurO : p.wG * os.s
    };
+   var fW = typeof p.fW === "number" ? p.fW : 1;
+   t.blancHa = manual("blancHa") ? p.blancHa :
+      t.noirHa + fW * (HOO.percentile(chans.Ha, p.pW) - t.noirHa);
    t.ampO = Math.max(t.ampO, HOO.EPS);
    t.largeurO = Math.max(t.largeurO, HOO.EPS);
    t.blancHa = Math.max(t.blancHa, t.noirHa + HOO.EPS);
@@ -140,7 +143,8 @@ HOO.newImage = function (srcView, expr, base, colorSpace) {
    return w;
 };
 
-HOO.stretchMAS = function (view, p, saturation) {
+// roi : [x0, y0, largeur, hauteur] dans les coordonnées de view, ou null (estimation de MAS).
+HOO.stretchMAS = function (view, p, saturation, roi) {
    var P = new MultiscaleAdaptiveStretch;
    P.targetBackground = p.masTarget;
    P.aggressiveness = p.masAggressiveness;
@@ -148,13 +152,12 @@ HOO.stretchMAS = function (view, p, saturation) {
    P.contrastRecovery = p.masContrastRecovery > 0;
    P.contrastRecoveryIntensity = p.masContrastRecovery;
    P.saturationEnabled = !!saturation;
-   if (p.masROI) {
-      var s = p.scale;
+   if (roi) {
       P.backgroundROIEnabled = true;
-      P.backgroundROIX0 = Math.round(p.masROI[0] * s);
-      P.backgroundROIY0 = Math.round(p.masROI[1] * s);
-      P.backgroundROIWidth = Math.max(8, Math.round(p.masROI[2] * s));
-      P.backgroundROIHeight = Math.max(8, Math.round(p.masROI[3] * s));
+      P.backgroundROIX0 = roi[0];
+      P.backgroundROIY0 = roi[1];
+      P.backgroundROIWidth = roi[2];
+      P.backgroundROIHeight = roi[3];
    } else {
       P.backgroundROIEnabled = false;
    }
@@ -218,6 +221,45 @@ HOO.gaussian = function (view, sigma) {
       throw new Error("Convolution a échoué sur " + view.id);
 };
 
+// Région de fond : tuile carrée (côté size) dont la médiane, moyenne sur R, G et B,
+// est la plus basse. Les bords (5 %) sont ignorés. La médiane écarte les étoiles.
+// Rend [x0, y0, size, size] dans les coordonnées de view.
+HOO.findBackgroundROI = function (view, size) {
+   var img = view.image;
+   var W = img.width, H = img.height;
+   size = Math.max(8, Math.min(size, Math.floor(W / 2), Math.floor(H / 2)));
+   var step = Math.max(4, Math.floor(size / 2));
+   var mx = Math.floor(0.05 * W), my = Math.floor(0.05 * H);
+   var best = Infinity, bx = mx, by = my;
+   try {
+      for (var y = my; y + size <= H - my; y += step)
+         for (var x = mx; x + size <= W - mx; x += step) {
+            img.selectedRect = new Rect(x, y, x + size, y + size);
+            var m = 0;
+            for (var c = 0; c < img.numberOfChannels; c++) {
+               img.selectedChannel = c;
+               m += img.median();
+            }
+            if (m < best) { best = m; bx = x; by = y; }
+         }
+   } finally {
+      img.resetSelections();
+   }
+   return [bx, by, size, size];
+};
+
+// Région de fond utilisée par MAS, dans les coordonnées de srcView (qui peut être réduite).
+HOO.resolveROI = function (srcView, p) {
+   if (p.masROI === "auto")
+      return HOO.findBackgroundROI(srcView, Math.round(p.roiSize * p.scale));
+   if (p.masROI && p.masROI.length === 4) {
+      var s = p.scale;
+      return [Math.round(p.masROI[0] * s), Math.round(p.masROI[1] * s),
+         Math.max(8, Math.round(p.masROI[2] * s)), Math.max(8, Math.round(p.masROI[3] * s))];
+   }
+   return null;
+};
+
 // ---------------------------------------------------------------------------
 // Étage A : canaux (lent, mis en cache par l'appelant)
 // ---------------------------------------------------------------------------
@@ -228,7 +270,9 @@ HOO.DEFAULTS_A = {
    masAggressiveness: 0.7,
    masDRC: 0.4,
    masContrastRecovery: 1,
-   masROI: null,             // [x0, y0, largeur, hauteur] en pleine résolution, ou null (auto)
+   masROI: "auto",           // région de fond pour MAS : "auto" (zone de ciel la plus sombre),
+                             // [x0, y0, largeur, hauteur] en pleine résolution, ou null (MAS seul)
+   roiSize: 400,             // côté de la région automatique, px pleine résolution
    nxtHa: 0.5,               // NXT sur le Hα sans étoiles
    nxtO: 0.7,                // NXT sur l'OIII sans étoiles (base de O_smooth)
    nxtOn: 0.95,              // NXT sur l'OIII fin (O_n)
@@ -261,14 +305,15 @@ HOO.stageA = function (srcView, params) {
          "max(0, ($T[1] + $T[2])/2 - " + p.kLeak + "*($T[0] - " + fondHa + "))", "O", 2);
       out.O_smooth = o;
 
-      // 3. Étirement séparé, sans saturation.
-      HOO.stretchMAS(ha.mainView, p, false);
-      HOO.stretchMAS(o.mainView, p, false);
+      // 3. Étirement séparé, sans saturation, sur une région de fond commune.
+      var roi = HOO.resolveROI(srcView, p);
+      HOO.stretchMAS(ha.mainView, p, false, roi);
+      HOO.stretchMAS(o.mainView, p, false, roi);
 
       // 4. Étoiles RGB naturelles : copie étirée (saturation MAS active), puis SXT.
       var rgb = HOO.newImage(srcView, "$T", "RGB", 0);
       temps.push(rgb);
-      HOO.stretchMAS(rgb.mainView, p, true);
+      HOO.stretchMAS(rgb.mainView, p, true, roi);
       out.starsRGB = HOO.removeStars(rgb.mainView, true);
 
       // 5. Canaux sans étoiles.
@@ -308,11 +353,13 @@ HOO.disposeChannels = function (ch) {
 // ---------------------------------------------------------------------------
 
 // Réglages communs aux préréglages : seuils automatiques et contraste local.
-// Les valeurs k sont PROVISOIRES : elles seront calibrées sur IC 405 (étape 6 du plan).
+// Calibrés le 2026-12-22 sur IC 405 (master linéaire, région de fond automatique) pour
+// reproduire la v3 faite à la main : teinte Hα 31,7°, ciel 0,0898, cœur OIII ≈ 243°
+// (mesures de tests/calib_ic405.js, sur les mêmes pixels que la v3).
 HOO.DEFAULTS_B = {
-   kN: -0.5,  pW: 99.9,          // point noir / point blanc du Hα
-   kO: 0.5,   kA: 5,             // seuil et largeur de rampe de l'OIII fin
-   kG: 0,     wG: 3,             // porte et largeur de l'OIII lissé
+   kN: -0.5,  pW: 99.99, fW: 1.24,  // point noir ; point blanc = noir + fW·(centile pW − noir)
+   kO: 1.3,   kA: 7.3,              // seuil et largeur de rampe de l'OIII fin
+   kG: 0.3,   wG: 1.75,             // porte et largeur de l'OIII lissé
    lhe1: true, lhe1Radius: 128, lhe1Slope: 1.5, lhe1Amount: 0.35,
    lhe2: true, lhe2Radius: 40,  lhe2Slope: 1.4, lhe2Amount: 0.25,
    scale: 1

@@ -143,3 +143,21 @@ Les derniers réglages sont conservés avec `Settings` de PixInsight et recharg�
 
 - Entrée mono (Hα et OIII déjà séparés) : facile à ajouter plus tard en sautant les étapes 1 et 2. Non prévu dans cette version.
 - Estimer `k_fuite` automatiquement (régression de l'OIII sur le Hα dans les filaments) : à voir après la v1.
+
+## Décisions issues du calibrage (étape 6, 2026-12-22)
+
+- **Cause racine de l'écart initial** : l'estimation du fond par MAS. Avec la région de fond de la v3 (1000, 6300, 400 × 400) et ses seuils absolus, le script reproduit la v3 à l'identique, sur toutes les mesures.
+- **Région de fond automatique** (`masROI: "auto"`, par défaut) : c'est la tuile de 400 px dont la médiane est la plus basse, bords ignorés. On peut aussi imposer une région, ou laisser MAS seul (`null`).
+- **Point blanc du Hα** : il vaut `noir + fW·(centile pW − noir)`, avec pW = 99,99 et fW = 1,24. Le blanc de la v3 (0,74) dépasse le maximum des données, donc aucun centile seul ne peut l'atteindre.
+- **Valeurs calibrées** : kN = −0,5 ; kO = 1,3 ; kA = 7,3 ; kG = 0,3 ; wG = 1,75.
+- **Critère 1 révisé** : on mesure sur les mêmes pixels, les versions sans étoiles, contre la v3. Les tolérances sont : teinte du Hα ± 1,5°, ciel ± 0,005, teinte du cœur ± 6°, luminosités ± 0,02, écrêtage < 0,01 %. Les chiffres absolus de la section « Critères de succès » étaient des estimations : mesurée ainsi, la v3 a un cœur à 243,5° et un ciel de 0,0898.
+- **Résultat** (`tests/run_ic405.js`, 184 s) :
+
+  | Mesure | Script | v3 |
+  |---|---|---|
+  | Teinte du Hα | 31,7° | 31,7° |
+  | Ciel | 0,0898 | 0,0898 |
+  | Cœur OIII | 243,1° | 243,5° |
+  | Luminosité du Hα | 0,350 | 0,346 |
+  | Luminosité du cœur | 0,648 | 0,641 |
+- **Écart visuel restant** : les étoiles sont un peu moins brillantes et moins nombreuses que dans la v3. La v3 tirait ses étoiles du RGB final (courbes, région de fond manuelle), alors que le script part d'un RGB étiré par MAS seul.

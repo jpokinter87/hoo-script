@@ -60,7 +60,7 @@ function test_thresholds() {
    var on = noiseImage(256, 256, 0.12, 0.004, 2);
    var os = noiseImage(256, 256, 0.125, 0.002, 3);
    try {
-      var p = { kN: 2, pW: 99, kO: 1, kA: 10, kG: 1, wG: 6 };
+      var p = { kN: 2, pW: 99, fW: 1, kO: 1, kA: 10, kG: 1, wG: 6 };
       var t = HOO.thresholds({ Ha: ha, O_n: on, O_smooth: os }, p);
       assertNear(t.noirHa, 0.10 + 2 * 0.01, 0.003, "noirHa auto");
       assertNear(t.blancHa, 0.10 + 2.326 * 0.01, 0.002, "blancHa = centile pW (99 % d'une gaussienne)");
@@ -68,6 +68,10 @@ function test_thresholds() {
       assertNear(t.ampO, 10 * 0.004, 0.004, "ampO auto");
       assertNear(t.porteO, 0.125 + 0.002, 0.0005, "porteO auto");
       assertNear(t.largeurO, 6 * 0.002, 0.0012, "largeurO auto");
+
+      // Marge du point blanc : blanc = noir + fW·(centile − noir).
+      var t2 = HOO.thresholds({ Ha: ha, O_n: on, O_smooth: os }, HOO.withDefaults({ fW: 2 }, p));
+      assertNear(t2.blancHa, t.noirHa + 2 * (t.blancHa - t.noirHa), 1e-6, "blancHa avec fW = 2");
 
       // Mode manuel : une valeur numérique remplace le calcul automatique.
       p.noirHa = 0.11;
@@ -88,5 +92,30 @@ function test_thresholds() {
 }
 
 function test_stats() {
-   return [test_robustStats(), test_percentile(), test_thresholds()].join("\n");
+   return [test_robustStats(), test_percentile(), test_thresholds(), test_findBackgroundROI()].join("\n");
+}
+
+// La recherche de région de fond trouve un carré sombre placé dans une image plus claire.
+function test_findBackgroundROI() {
+   var W = 400, H = 300;
+   var w = new ImageWindow(W, H, 3, 32, true, true, HOO.uid("test_roi"));
+   try {
+      var a = new Float32Array(W * H);
+      for (var y = 0; y < H; y++)
+         for (var x = 0; x < W; x++) {
+            var dark = x >= 240 && x < 320 && y >= 160 && y < 240;
+            a[y * W + x] = dark ? 0.01 : 0.05 + 0.0001 * x;
+         }
+      w.mainView.beginProcess();
+      for (var c = 0; c < 3; c++) w.mainView.image.setSamples(a, new Rect(0, 0, W, H), c);
+      w.mainView.endProcess();
+      var r = HOO.findBackgroundROI(w.mainView, 80);
+      assertTrue(r[2] === 80 && r[3] === 80, "taille de la région");
+      var cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2;
+      assertTrue(cx >= 240 && cx < 320 && cy >= 160 && cy < 240,
+         "centre de la région dans le carré sombre (" + r.join(",") + ")");
+   } finally {
+      w.forceClose();
+   }
+   return pass("findBackgroundROI");
 }
