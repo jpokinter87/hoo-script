@@ -37,6 +37,9 @@ class HOODialog extends Dialog {
       this.updating = false;    // vrai pendant une mise à jour des contrôles par le code
       this.controls = {};       // clé de réglage → contrôle
       this.targetView = null;
+      this.previewCache = {};   // étage A de l'aperçu (HOO.previewUpdate)
+      this.previewBitmap = null;
+      this.previewFit = true;   // ajusté à la fenêtre, sinon 1:1
 
       this.labelWidth = 0;
       for (var i = 0; i < HOO.PARAMS.length; i++)
@@ -138,6 +141,48 @@ class HOODialog extends Dialog {
       this.defaultsButton.toolTip = "Remet toutes les valeurs du préréglage courant.";
       this.defaultsButton.onClick = () => this.resetTo(this.state.preset);
 
+      // --- Aperçu -----------------------------------------------------------
+      this.previewButton = new PushButton(this);
+      this.previewButton.text = "Aperçu";
+      this.previewButton.toolTip = "Calcule l'aperçu sur une copie réduite (" + HOO.PREVIEW_MAX +
+         " px au plus). Le premier aperçu, ou un réglage des canaux (étage A), prend du temps ; " +
+         "les autres réglages sont rapides.";
+      this.previewButton.enabled = HOO.hasSXT();
+      this.previewButton.onClick = () => this.preview();
+
+      this.fitCheck = new CheckBox(this);
+      this.fitCheck.text = "Ajuster à la fenêtre";
+      this.fitCheck.toolTip = "Décochée : affichage 1:1 de la copie réduite, avec défilement.";
+      this.fitCheck.checked = this.previewFit;
+      this.fitCheck.onCheck = (checked) => {
+         this.previewFit = checked;
+         this.updatePreviewView();
+      };
+
+      this.previewInfo = new Label(this);
+      this.previewInfo.text = "Pas encore d'aperçu.";
+
+      this.previewBox = new ScrollBox(this);
+      this.previewBox.autoScroll = true;
+      this.previewBox.tracking = true;
+      this.previewBox.setMinSize(560, 560);
+      this.previewBox.viewport.onPaint = (x0, y0, x1, y1) => this.paintPreview(x0, y0, x1, y1);
+      this.previewBox.viewport.onResize = () => this.updatePreviewView();
+      this.previewBox.onHorizontalScrollPosUpdated = () => this.previewBox.viewport.update();
+      this.previewBox.onVerticalScrollPosUpdated = () => this.previewBox.viewport.update();
+
+      var previewBar = new HorizontalSizer;
+      previewBar.spacing = 6;
+      previewBar.add(this.previewButton);
+      previewBar.add(this.fitCheck);
+      previewBar.addStretch();
+      previewBar.add(this.previewInfo);
+
+      var previewSizer = new VerticalSizer;
+      previewSizer.spacing = 6;
+      previewSizer.add(previewBar);
+      previewSizer.add(this.previewBox, 100);
+
       this.applyButton = new PushButton(this);
       this.applyButton.text = "Appliquer";
       this.applyButton.defaultButton = true;
@@ -156,19 +201,28 @@ class HOODialog extends Dialog {
       buttons.add(this.closeButton);
 
       // --- Mise en page -----------------------------------------------------
-      this.sizer = new VerticalSizer;
-      this.sizer.margin = 8;
-      this.sizer.spacing = 6;
-      this.sizer.add(viewSizer);
-      this.sizer.add(presetSizer);
-      this.sizer.add(this.toolsLabel);
+      var left = new VerticalSizer;
+      left.spacing = 6;
+      left.add(viewSizer);
+      left.add(presetSizer);
+      left.add(this.toolsLabel);
       for (var s = 0; s < this.sections.length; s++)
-         this.sizer.add(this.sections[s]);
-      this.sizer.addSpacing(4);
-      this.sizer.add(buttons);
+         left.add(this.sections[s]);
+      left.addStretch();
+      left.addSpacing(4);
+      left.add(buttons);
+
+      this.sizer = new HorizontalSizer;
+      this.sizer.margin = 8;
+      this.sizer.spacing = 10;
+      this.sizer.add(left);
+      this.sizer.add(previewSizer, 100);
 
       this.windowTitle = TITLE + " " + HOO.VERSION;
-      this.onClose = () => HOO.saveSettings(this.state);
+      this.onClose = () => {
+         HOO.saveSettings(this.state);
+         HOO.disposePreview(this.previewCache);
+      };
 
       this.updateControls();
       this.ensureLayoutUpdated();
@@ -274,6 +328,64 @@ class HOODialog extends Dialog {
       this.state = HOO.presetParams(name);
       this.state.keepStarless = keep;
       this.updateControls();
+   }
+
+   // Aperçu : étage A en cache (copie réduite), étage B et étoiles recalculés.
+   preview() {
+      if (!this.targetView || this.targetView.isNull) {
+         (new MessageBox("Choisissez une image.", TITLE, StdIcon.Warning, StdButton.Ok)).execute();
+         return;
+      }
+      console.abortEnabled = true;
+      this.enabled = false;
+      var w = null;
+      try {
+         var r = HOO.previewUpdate(this.previewCache, this.targetView, HOO.toProcessParams(this.state));
+         w = r.window;
+         this.previewBitmap = w.mainView.image.render();
+         var times = (r.timeA > 0 ? "canaux " + r.timeA.toFixed(1) + " s, " : "") +
+            "composition " + r.timeB.toFixed(1) + " s";
+         this.previewInfo.text = this.previewBitmap.width + " × " + this.previewBitmap.height +
+            " px (1/" + Math.round(1 / r.scale) + ") — " + times;
+         console.writeln(TITLE + " : aperçu " + this.targetView.id + ", " + times);
+         this.updatePreviewView();
+      } catch (e) {
+         console.criticalln(e.message);
+         (new MessageBox(e.message, TITLE, StdIcon.Error, StdButton.Ok)).execute();
+      } finally {
+         if (w && !w.isNull) w.forceClose();
+         console.abortEnabled = false;
+         this.enabled = true;
+      }
+   }
+
+   // Plages de défilement (1:1 seulement) et nouveau dessin.
+   updatePreviewView() {
+      var vp = this.previewBox.viewport, b = this.previewBitmap;
+      var fit = this.previewFit || !b;
+      this.previewBox.setHorizontalScrollRange(0, fit ? 0 : Math.max(0, b.width - vp.width));
+      this.previewBox.setVerticalScrollRange(0, fit ? 0 : Math.max(0, b.height - vp.height));
+      vp.update();
+   }
+
+   paintPreview(x0, y0, x1, y1) {
+      var vp = this.previewBox.viewport, b = this.previewBitmap;
+      var g = new Graphics(vp);
+      try {
+         g.fillRect(x0, y0, x1, y1, new Brush(0xff202020));
+         if (!b) return;
+         if (this.previewFit) {
+            var k = Math.min(vp.width / b.width, vp.height / b.height);
+            var w = Math.max(1, Math.round(b.width * k)), h = Math.max(1, Math.round(b.height * k));
+            var x = Math.round((vp.width - w) / 2), y = Math.round((vp.height - h) / 2);
+            g.drawScaledBitmap(new Rect(x, y, x + w, y + h), b);
+         } else {
+            var pos = this.previewBox.scrollPosition;
+            g.drawBitmap(-pos.x, -pos.y, b);
+         }
+      } finally {
+         g.end();
+      }
    }
 
    apply() {

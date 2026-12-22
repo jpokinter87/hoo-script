@@ -139,6 +139,15 @@ Ce que l'essai a appris : le dialogue est **modal**. Tant qu'il est ouvert, PixI
   - aucune vue ne reste ouverte après fermeture.
 - Commit.
 
+**Résultat (2026-12-22, en attente de l'essai de l'utilisateur).**
+- Écart avec le plan : la copie réduite **n'est pas** faite avant l'étage A. MAS s'adapte au bruit du fond, que la réduction diminue : sur une copie réduite d'abord, il étirait bien plus fort (médiane du Hα 0,232 contre 0,163), et le cœur OIII disparaissait. L'étage A étire donc en pleine résolution (MAS : 0,8 s par canal), puis réduit d'un facteur entier (`p.bin`, `HOO.binWindow`) avant SXT et NXT. Les rayons des flous suivent la réduction.
+- Piste écartée : mettre à l'échelle le `scaleSeparation` de MAS ne changeait rien.
+- Défaut trouvé et corrigé : `HOO.lhe` ramenait le rayon à 8 px, alors que LHE refuse moins de 16 px (erreur à l'échelle 1/7, et en pleine résolution avec le curseur au minimum). Plancher à 16 px, curseurs LHE à 16 px au moins.
+- API : `HOO.previewUpdate(cache, srcView, params, maxSize)` rend `{window, thresholds, scale, timeA, timeB}` ; `HOO.disposePreview(cache)`. Dialogue : bouton « Aperçu », case « Ajuster à la fenêtre » (sinon 1:1 avec défilement), `ScrollBox` + `Bitmap` (`Image.render()`), cache libéré à la fermeture.
+- Mesures (`tests/run_preview_ic405.js`, aperçu 616 × 1096, 1/7, face à la pleine résolution réduite de 7) : étage A 12 s, étage B 0,26 s ; teinte du Hα 31,7° / 31,7° ; ciel 0,0902 / 0,0915 ; L Hα 0,340 / 0,348. Cœur OIII un peu plus chaud dans l'aperçu : B − R −0,097 / −0,036, pixels bleutés 19 % / 36 % (OIII du cœur plus bas d'environ 0,004 après SXT et NXT sur l'image réduite). À l'œil, cœur bleu-gris présent, un peu plus chaud.
+- La teinte médiane du cœur n'est pas un bon critère : le cœur est presque neutre et la médiane d'un angle bascule (24,9° pour l'aperçu, alors que l'image montre bien le bleu-gris).
+- Suite rapide : 24 PASS. Pleine résolution inchangée : `run_ic405` PASS, mêmes mesures qu'aux étapes 6 et 7.
+
 ### 9. Finitions
 - README : installation, description des réglages, limites (entrée linéaire couleur seulement).
 - On relance tous les tests, puis le test d'IC 405.

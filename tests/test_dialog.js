@@ -68,6 +68,28 @@ function test_dialog_apply(d) {
    return pass("dialogue : Appliquer");
 }
 
+function test_dialog_preview(d) {
+   var before = openWindowIds();
+   var crop = openIC405Crop("hoo_test_dlgp");
+   try {
+      d.resetTo("orangeV3");
+      d.targetView = crop.mainView;
+      d.preview();
+      assertTrue(d.previewBitmap !== null && d.previewBitmap.width === 600, "bitmap de l'aperçu (600 px)");
+      assertTrue(d.previewCache.ch !== null, "étage A gardé en cache");
+      d.fitCheck.checked = false;
+      d.fitCheck.onCheck(false);
+      assertTrue(!d.previewFit, "mode 1:1");
+      d.onClose();
+      var ids = openWindowIds().filter(function (id) { return before.indexOf(id) < 0 && id !== crop.mainView.id; });
+      assertTrue(ids.length === 0, "cache libéré à la fermeture : " + ids.join(","));
+   } finally {
+      HOO.disposePreview(d.previewCache);
+      crop.forceClose();
+   }
+   return pass("dialogue : Aperçu");
+}
+
 function test_dialog() {
    var savedPrefix = HOO.SETTINGS_PREFIX;
    HOO.SETTINGS_PREFIX = "HOOComposerTest/";
@@ -75,7 +97,7 @@ function test_dialog() {
    var d = null;
    try {
       d = new HOODialog();
-      return [test_dialog_controls(d), test_dialog_apply(d)].join("\n");
+      return [test_dialog_controls(d), test_dialog_apply(d), test_dialog_preview(d)].join("\n");
    } finally {
       clearTestSettings(HOO.SETTINGS_PREFIX);
       HOO.SETTINGS_PREFIX = savedPrefix;

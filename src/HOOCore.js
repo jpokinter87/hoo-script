@@ -279,7 +279,19 @@ HOO.DEFAULTS_A = {
    nxtOnDetail: 0.1,
    sigmaSmooth: 12,          // px, pleine résolution
    sigmaFine: 2.5,
-   scale: 1                  // facteur de réduction (aperçu) : rayons et ROI multipliés
+   scale: 1,                 // échelle de la source par rapport à la pleine résolution (ROI, rayons)
+   bin: 1                    // aperçu : réduction entière appliquée APRÈS l'étirement
+};
+
+// Réduction entière (moyenne) d'une fenêtre, sur place.
+HOO.binWindow = function (w, f) {
+   if (f <= 1) return;
+   var P = new IntegerResample;
+   P.zoomFactor = -f;
+   P.downsamplingMode = 0; // moyenne
+   HOO.checkAbort();
+   if (!P.executeOn(w.mainView, false))
+      throw new Error("IntegerResample a échoué sur " + w.mainView.id);
 };
 
 // Calcule les canaux étirés et sans étoiles depuis un master RGB linéaire.
@@ -307,13 +319,19 @@ HOO.stageA = function (srcView, params) {
 
       // 3. Étirement séparé, sans saturation, sur une région de fond commune.
       var roi = HOO.resolveROI(srcView, p);
+      // MAS s'adapte au bruit du fond : il étire donc toujours à la résolution de la source,
+      // et l'aperçu ne réduit qu'ensuite (p.bin) ; les rayons suivent la réduction.
       HOO.stretchMAS(ha.mainView, p, false, roi);
       HOO.stretchMAS(o.mainView, p, false, roi);
+      HOO.binWindow(ha, p.bin);
+      HOO.binWindow(o, p.bin);
+      var k = p.scale * ha.mainView.image.width / srcView.image.width;
 
       // 4. Étoiles RGB naturelles : copie étirée (saturation MAS active), puis SXT.
       var rgb = HOO.newImage(srcView, "$T", "RGB", 0);
       temps.push(rgb);
       HOO.stretchMAS(rgb.mainView, p, true, roi);
+      HOO.binWindow(rgb, p.bin);
       out.starsRGB = HOO.removeStars(rgb.mainView, true);
 
       // 5. Canaux sans étoiles.
@@ -324,12 +342,12 @@ HOO.stageA = function (srcView, params) {
       var on = HOO.newImage(o.mainView, "$T", "O_n", 2);
       out.O_n = on;
       HOO.denoise(on.mainView, p.nxtOn, p.nxtOnDetail);
-      HOO.gaussian(on.mainView, p.sigmaFine * p.scale);
+      HOO.gaussian(on.mainView, p.sigmaFine * k);
 
       // 7. Débruitage du Hα et de l'OIII, puis OIII lissé.
       HOO.denoise(ha.mainView, p.nxtHa, 0.15);
       HOO.denoise(o.mainView, p.nxtO, 0.15);
-      HOO.gaussian(o.mainView, p.sigmaSmooth * p.scale);
+      HOO.gaussian(o.mainView, p.sigmaSmooth * k);
 
       return out;
    } catch (e) {
@@ -385,7 +403,7 @@ HOO.PRESETS = {
 
 HOO.lhe = function (view, radius, slope, amount) {
    var P = new LocalHistogramEqualization;
-   P.radius = Math.max(8, Math.round(radius));
+   P.radius = Math.max(16, Math.round(radius)); // LHE refuse moins de 16 px
    P.slopeLimit = slope;
    P.amount = amount;
    P.circularKernel = true;
@@ -549,6 +567,68 @@ HOO.process = function (srcView, params) {
 };
 
 // ---------------------------------------------------------------------------
+// Aperçu : copie réduite, étage A en cache, étage B à chaque demande
+// ---------------------------------------------------------------------------
+
+HOO.PREVIEW_MAX = 1200;   // plus grand côté de la copie réduite, en px
+
+// Réglages de l'étage A (dans les paramètres de HOO.process) : en changer refait le cache.
+HOO.STAGE_A_KEYS = ["kLeak", "masTarget", "masAggressiveness", "masDRC", "masContrastRecovery",
+   "masROI", "roiSize", "nxtHa", "nxtO", "nxtOn", "nxtOnDetail", "sigmaSmooth", "sigmaFine"];
+
+// Calcule l'aperçu de srcView avec les réglages params (ceux de HOO.process).
+// cache : objet gardé par l'appelant entre deux aperçus, libéré par HOO.disposePreview.
+// L'étage A n'est recalculé que si la source ou un réglage de l'étage A a changé ; il étire
+// en pleine résolution puis réduit d'un facteur entier (plus grand côté ≤ maxSize).
+// Rend { window, thresholds, scale, timeA, timeB } (temps en s, timeA = 0 si cache réutilisé) ;
+// window est une ImageWindow cachée (HOO avec étoiles) à fermer par l'appelant.
+HOO.previewUpdate = function (cache, srcView, params, maxSize) {
+   params = params || {};
+   maxSize = maxSize || HOO.PREVIEW_MAX;
+   if (!srcView.image.isColor)
+      throw new Error("L'image doit être un master RGB couleur (linéaire).");
+   var preset = HOO.PRESETS[params.preset || "orangeV3"];
+   if (!preset)
+      throw new Error("Préréglage inconnu : " + params.preset);
+   var p = HOO.withDefaults(params,
+      HOO.withDefaults(HOO.DEFAULTS_OUT, HOO.withDefaults(preset, HOO.DEFAULTS_A)));
+
+   var keyParts = [srcView.id, srcView.image.width, srcView.image.height, maxSize];
+   for (var i = 0; i < HOO.STAGE_A_KEYS.length; i++) keyParts.push(p[HOO.STAGE_A_KEYS[i]]);
+   var key = JSON.stringify(keyParts);
+
+   var timeA = 0;
+   if (cache.key !== key) {
+      HOO.disposePreview(cache);
+      var t0 = Date.now();
+      var img = srcView.image;
+      var f = Math.ceil(Math.max(img.width, img.height) / maxSize);
+      cache.ch = HOO.stageA(srcView, HOO.withDefaults({ scale: 1, bin: f }, p));
+      cache.scale = cache.ch.Ha_sl.mainView.image.width / img.width;
+      cache.key = key;
+      timeA = (Date.now() - t0) / 1000;
+   }
+
+   var t1 = Date.now();
+   var b = HOO.stageB(cache.ch, HOO.withDefaults({ scale: cache.scale }, p));
+   try {
+      HOO.addStars(b.window.mainView, cache.ch.starsRGB.mainView, p);
+   } catch (e) {
+      b.window.forceClose();
+      throw e;
+   }
+   return { window: b.window, thresholds: b.thresholds, scale: cache.scale,
+      timeA: timeA, timeB: (Date.now() - t1) / 1000 };
+};
+
+HOO.disposePreview = function (cache) {
+   if (!cache) return;
+   HOO.disposeChannels(cache.ch);
+   cache.ch = null;
+   cache.key = null;
+};
+
+// ---------------------------------------------------------------------------
 // Modèle de réglages du dialogue (testable sans interface)
 // ---------------------------------------------------------------------------
 
@@ -599,11 +679,11 @@ HOO.PARAMS = [
    { group: "B", key: "skyB", label: "Ciel : B", min: 0, max: 1.5, prec: 2 },
 
    { group: "C", key: "lhe1", label: "Passe LHE 1", type: "bool" },
-   { group: "C", key: "lhe1Radius", label: "LHE 1 : rayon (px)", min: 8, max: 512, prec: 0 },
+   { group: "C", key: "lhe1Radius", label: "LHE 1 : rayon (px)", min: 16, max: 512, prec: 0 },
    { group: "C", key: "lhe1Slope", label: "LHE 1 : pente", min: 1, max: 5, prec: 2 },
    { group: "C", key: "lhe1Amount", label: "LHE 1 : quantité", min: 0, max: 1, prec: 2 },
    { group: "C", key: "lhe2", label: "Passe LHE 2", type: "bool" },
-   { group: "C", key: "lhe2Radius", label: "LHE 2 : rayon (px)", min: 8, max: 512, prec: 0 },
+   { group: "C", key: "lhe2Radius", label: "LHE 2 : rayon (px)", min: 16, max: 512, prec: 0 },
    { group: "C", key: "lhe2Slope", label: "LHE 2 : pente", min: 1, max: 5, prec: 2 },
    { group: "C", key: "lhe2Amount", label: "LHE 2 : quantité", min: 0, max: 1, prec: 2 },
 
@@ -617,6 +697,7 @@ HOO.PARAMS = [
 HOO.presetParams = function (name) {
    var p = HOO.withDefaults(HOO.DEFAULTS_OUT, HOO.withDefaults(HOO.PRESETS[name], HOO.DEFAULTS_A));
    delete p.scale;
+   delete p.bin;
    delete p.show;
    delete p.masROI;
    p.masROIAuto = true;
