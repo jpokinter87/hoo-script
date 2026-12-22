@@ -10,7 +10,8 @@ function test_presetParams() {
    assertTrue(p.masROIAuto === true, "région de fond automatique");
    assertTrue(p.noirHa_on === false, "seuils automatiques");
    var c = HOO.presetParams("classic");
-   assertNear(c.gO, 1, 0, "Classique : gO = 1");
+   assertTrue(c.method === "nbn" && p.method === "formulas", "mode de chaque préréglage");
+   assertNear(c.nbnO3Boost, 2, 0, "Classique : réglage NBN d'AstroWizard");
    // Chaque réglage du dialogue a une valeur dans un préréglage, dans ses bornes.
    for (var i = 0; i < HOO.PARAMS.length; i++) {
       var d = HOO.PARAMS[i];
@@ -25,7 +26,7 @@ function test_presetParams() {
 
 function test_matchPreset() {
    assertTrue(HOO.matchPreset(HOO.presetParams("orangeV3")) === "orangeV3", "Orange v3 reconnu");
-   assertTrue(HOO.matchPreset(HOO.presetParams("classic")) === "classic", "Classique reconnu");
+   assertTrue(HOO.matchPreset(HOO.presetParams("classic")) === "classic", "Classique reconnu, et non pris pour Orange v3 (mêmes curseurs, autre mode)");
    var p = HOO.presetParams("orangeV3");
    p.gH = 0.5;
    assertTrue(HOO.matchPreset(p) === "custom", "curseur bougé → Personnalisé");

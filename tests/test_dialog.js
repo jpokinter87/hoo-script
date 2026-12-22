@@ -25,8 +25,7 @@ function test_dialog_controls(d) {
 
    d.presetCombo.currentItem = 1;
    d.presetCombo.onItemSelected(1);
-   assertNear(d.state.gO, 1, 0, "Classique appliqué");
-   assertNear(d.controls.gO.value, 1, 1e-9, "curseur de Classique");
+   assertTrue(d.state.method === "nbn" && d.state.preset === "classic", "Classique appliqué");
 
    d.controls.noirHa_on.checked = true;
    d.controls.noirHa_on.onCheck(true);
@@ -36,6 +35,7 @@ function test_dialog_controls(d) {
    runAndClose(d);
    var r = HOO.loadSettings();
    assertTrue(r.preset === "classic" && r.noirHa_on === true, "réglages mémorisés à la fermeture");
+   assertTrue(r.method === "nbn", "mode relu avec le préréglage");
    return pass("dialogue : contrôles et mémorisation");
 }
 

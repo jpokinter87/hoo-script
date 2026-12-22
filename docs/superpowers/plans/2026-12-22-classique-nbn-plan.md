@@ -38,6 +38,15 @@ Règles :
   - `test_settings` : `presetParams("classic").method === "nbn"`, et Orange v3 n'est pas reconnu si on change seulement `method`.
 - → **vérifier** : suite rapide PASS (hors dialogue, adapté à l'étape 6), et Orange v3 inchangé. Commit.
 
+**Résultat (2026-12-22).** La suite rapide passe : 28 PASS (« classic » remplacé par « mode de composition »). Seules les 4 vues de l'utilisateur restent ouvertes. Le code des formules a seulement été déplacé dans `HOO.stageBFormulas`, sans modification, et les tests Orange v3 passent. `run_ic405` est relancé à l'étape 7.
+
+Écarts avec le plan :
+- `nxtRGB` passe à l'étape 2, qui l'utilise : c'est un réglage de l'étage A (`DEFAULTS_A`).
+- `method` n'est pas mémorisé dans les réglages, car il découle toujours du préréglage d'origine (`state.preset`, gardé aussi en « Personnalisé »). `settingType` ne change donc pas.
+- Les deux lignes de `test_dialog` liées à l'ancien Classique (gO = 1) sont adaptées dès maintenant, pour garder la suite au vert.
+- L'assertion « Orange v3 avec method = nbn → Personnalisé » a été retirée, car elle était mal posée. Tant que les réglages NBN ne sont pas dans `HOO.PARAMS` (étape 6), ce jeu est identique à Classique. Le cas réel, Classique non confondu avec Orange v3, est couvert par « Classique reconnu ».
+- `HOO.stageBNbn` lève « mode NBN non encore disponible » jusqu'à l'étape 3. D'ici là, l'aperçu et « Appliquer » en Classique affichent cette erreur.
+
 ### 2. `RGB_sl` dans l'étage A et `nxtRGB`
 - On garde la copie RGB sans étoiles (`out.RGB_sl`), puis on y applique NXT avec `p.nxtRGB` (détail 0,15), **uniquement en mode NBN**. Le mode formules ne paie ainsi aucun NXT de plus.
 - Le cache de l'aperçu garde `RGB_sl`. L'étage A est relancé si `method` ou `nxtRGB` changent.

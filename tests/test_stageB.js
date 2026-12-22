@@ -46,18 +46,18 @@ function composeWith(presetName, ha, on, os, extra) {
    }
 }
 
-function test_classic() {
-   var P = HOO.PRESETS.classic;
-   var v = composeWith("classic", 0.5, 0, 0);
-   var h = mtfJS(P.gammaHa, 0.5);
-   assertNear(v[0], 0.95 * h, 1e-4, "classic R = 0,95·h");
-   assertNear(v[1], 0, 1e-4, "classic G = 0 sans OIII");
-   assertNear(v[2], 0, 1e-4, "classic B = 0 sans OIII");
-
-   var w = composeWith("classic", 0.5, 1, 1);
-   assertNear(w[1], w[2], 1e-4, "classic G = B avec OIII");
-   assertTrue(w[1] > 0.5, "classic : OIII visible en cyan");
-   return pass("classic");
+// Mode de composition : Orange v3 garde les formules, Classique passe par NBN.
+function test_method() {
+   assertTrue(HOO.PRESETS.orangeV3.method === "formulas", "Orange v3 : formules");
+   assertTrue(HOO.PRESETS.classic.method === "nbn", "Classique : NBN");
+   var err = "";
+   try {
+      composeWith("orangeV3", 0.5, 0, 0, { method: "inconnue" });
+   } catch (e) {
+      err = e.message;
+   }
+   assertTrue(err.indexOf("inconnue") >= 0, "méthode inconnue refusée : " + err);
+   return pass("mode de composition");
 }
 
 function test_orange_noO() {
@@ -106,7 +106,7 @@ function test_lhe_runs() {
 
 function test_stageB() {
    var before = openWindowIds().length;
-   var r = [test_classic(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs()];
+   var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs()];
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
    return r.join("\n");
 }

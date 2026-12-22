@@ -383,23 +383,33 @@ HOO.DEFAULTS_B = {
    scale: 1
 };
 
+// method : "formulas" (composition PixelMath des canaux Hα/OIII, « Orange v3 ») ou
+// "nbn" (NarrowbandNormalization sur le RGB sans étoiles, « Classique »).
 // Coefficients de couleur (voir la spécification, formules « Orange v3 »).
 HOO.PRESETS = {
    orangeV3: HOO.withDefaults({
+      method: "formulas",
       gammaHa: 0.3, gammaO: 0.5,
       aR: 0.15,                  // baisse du rouge là où il y a de l'OIII
       gH: 0.56, gA: 0.1, gO: 0.26,
       bH: 0.07, bO: 1, aB: 0.4,  // aB : baisse du bleu de l'OIII là où le Hα est fort
       b: 0.095, skyR: 1, skyG: 0.97, skyB: 0.9
-   }, HOO.DEFAULTS_B),
-   classic: HOO.withDefaults({
-      gammaHa: 0.3, gammaO: 0.5,
-      aR: 0,
-      gH: 0, gA: 0, gO: 1,
-      bH: 0, bO: 1, aB: 0,
-      b: 0, skyR: 1, skyG: 1, skyB: 1
    }, HOO.DEFAULTS_B)
 };
+
+// Classique : NarrowbandNormalization, avec les réglages relevés dans l'historique de la
+// référence AstroWizard de SH2-142. Il garde les coefficients d'Orange v3, inutilisés en
+// mode NBN, pour que chaque réglage du dialogue ait une valeur.
+// kNc, contrastC, satC, hueHa, skyC* : valeurs provisoires, calibrées sur SH2-142 (étape 5).
+HOO.PRESETS.classic = HOO.withDefaults({
+   method: "nbn",
+   kNc: -3, contrastC: 0,                  // point noir m_L + kNc·s_L, contraste (0 = aucun)
+   nbnBlendMode: 1,                        // Blend_Mode1 (énumération 0)
+   nbnHaBlend: 0.529, nbnO3Boost: 2, nbnShadowpoint: 1,
+   nbnHighlight: 1.584, nbnBrightness: 0.872, nbnScnr: 0,
+   satC: 1, hueHa: 0,                      // saturation (1 = inchangée), rotation de teinte (°)
+   skyCR: 0, skyCG: 0, skyCB: 0            // piédestal du ciel ajouté après NBN
+}, HOO.PRESETS.orangeV3);
 
 HOO.lhe = function (view, radius, slope, amount) {
    var P = new LocalHistogramEqualization;
@@ -422,6 +432,18 @@ HOO.num = function (x) {
 // Rend { window, thresholds } ; window est une ImageWindow cachée à fermer par l'appelant.
 HOO.stageB = function (ch, params) {
    var p = HOO.withDefaults(params, HOO.PRESETS.orangeV3);
+   if (p.method === "formulas") return HOO.stageBFormulas(ch, p);
+   if (p.method === "nbn") return HOO.stageBNbn(ch, p);
+   throw new Error("Mode de composition inconnu : " + p.method);
+};
+
+// Mode NBN : NarrowbandNormalization sur le RGB sans étoiles (étape 3 du plan).
+HOO.stageBNbn = function (ch, p) {
+   throw new Error("Le mode NBN (Classique) n'est pas encore disponible.");
+};
+
+// Mode formules : composition PixelMath des canaux Hα et OIII (« Orange v3 »).
+HOO.stageBFormulas = function (ch, p) {
    var n = HOO.num;
    var t = HOO.thresholds({
       Ha: ch.Ha_sl.mainView.image,
@@ -755,7 +777,7 @@ HOO.presetParams = function (name) {
 HOO.matchPreset = function (s) {
    for (var n = 0; n < HOO.PRESET_NAMES.length; n++) {
       var ref = HOO.presetParams(HOO.PRESET_NAMES[n]);
-      var same = true;
+      var same = s.method === ref.method;
       for (var i = 0; i < HOO.PARAMS.length && same; i++) {
          var d = HOO.PARAMS[i];
          if (d.noPreset) continue;
