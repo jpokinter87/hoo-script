@@ -124,6 +124,10 @@ Faits appris en réalisant l'étape (2026-12-22) :
 
 → **vérifier** : l'utilisateur lance le script depuis le menu après l'avoir installé (*Feature Scripts > Add* sur `src/`). Le résultat « Appliquer » sur IC 405 est identique à celui de l'étape 6 (même mesure). Les réglages sont relus après fermeture puis réouverture. Commit.
 
+**Résultat (2026-12-22, validé par l'utilisateur).** L'utilisateur a installé le script et l'a lancé depuis le menu. Il a appliqué « Orange v3 » au master IC 405 en 182,6 s, et les réglages ont bien été relus à la réouverture. Mesures de `LP_HOO_starless` contre la v3 : teinte du Hα 31,7° / 31,7° ; ciel 0,0898 / 0,0898 ; cœur 243,1° / 243,5° ; L Hα 0,350 / 0,346 ; L cœur 0,648 / 0,641 ; écrêtage 0 %. Les 6 contrôles passent, avec des valeurs identiques à celles de l'étape 6.
+
+Ce que l'essai a appris : le dialogue est **modal**. Tant qu'il est ouvert, PixInsight est inaccessible, car selon la documentation PJSR, les dialogues modaux sont aujourd'hui la seule interface possible pour un script. Pour régler, on fait donc soit « Appliquer », « Fermer » puis réouverture, soit l'aperçu de l'étape 8.
+
 ### 8. Aperçu
 - Sur une copie réduite à 1200 px au plus (`IntegerResample` ou `Resample`), on lance `stageA` avec `scale = 1200 / largeur`. Le résultat est gardé en cache, et marqué invalide si un réglage de l'étage A change.
 - Le bouton « Aperçu » lance `stageB` et `addStars` sur ce cache, puis convertit le résultat en `Bitmap` pour l'afficher dans un `ScrollBox`, avec deux modes : ajusté à la fenêtre ou 1:1.
