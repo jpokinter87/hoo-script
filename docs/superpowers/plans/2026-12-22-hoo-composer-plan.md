@@ -162,6 +162,7 @@ Voir la section « Améliorations demandées après l'étape 8 » de la spécifi
 
 ### 9. Finitions
 - README : installation, description des réglages, limites (entrée linéaire couleur seulement).
+- Ajout demandé par l'utilisateur au lancement de l'étape (2026-12-22) : un PDF, `docs/HOO_Composer.pdf`, qui explique le concept et détaille les opérations, illustré par les images intermédiaires réelles sur IC 405 (`tests/tools/figures_ic405.js`, puis `tests/tools/make_pdf.py`).
 - On relance tous les tests, puis le test d'IC 405.
 - → **vérifier** : toute la suite PASS, avec la sortie citée. Commit final.
 
