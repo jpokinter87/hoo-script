@@ -1,0 +1,130 @@
+# Préréglage « Classique » refait avec NarrowbandNormalization (spécification)
+
+Date : 2026-12-22. Statut : validée par l'utilisateur le 2026-12-22.
+
+## Contexte
+
+L'utilisateur a essayé HOO Composer sur une deuxième cible, SH2-142 (Wizard Nebula), et n'a rien obtenu d'utilisable. Il veut que le préréglage « Classique » s'inspire du résultat qu'il avait obtenu avec AstroWizard :
+- `SH2-142 (Wizard Nebula)/traités/SH2-142_S50Pro_6H05_PI.jpg` et `.xisf` (avec étoiles) ;
+- `traités/starless.xisf` et `traités/stars.xisf` (ses deux couches, 1692 × 1692).
+
+Constats (2026-12-22) :
+1. **Entrée.** L'essai partait de l'empilement brut `SH2-142_wizardstack_365f.fits`, sans GC, SPCC, BXT ni NXT. Le script attend un master nettoyé, et sur l'empilement brut aucun OIII ne sort, quel que soit le préréglage.
+2. **Master propre.** Un master propre a été fait à la demande de l'utilisateur : `SH2-142 (Wizard Nebula)/output/sh2-142_crop_gc_spcc_bxt_nxt_linear.xisf`. Il a le recadrage exact de la référence : x 378 → 2070, y 858 → 2550 de l'empilement, vérifié par astrométrie à 0,1 px. Sa chaîne est celle d'IC 405 : GC, SPCC en bandes étroites à 7 nm, BXT 0,5/0,4, NXT 0,7, égalisation du ciel.
+3. **Écarts sur ce master** avec les préréglages actuels :
+   - le Hα diffus est étiré jusqu'au fond, ce qui laisse un voile sur tout le champ ;
+   - l'OIII est réduit à un petit cœur blanc lavande, à cause de sa limitation aux zones où le Hα est présent (`min(1, 2h)`) et de seuils calibrés sur IC 405, où l'OIII est faible ;
+   - l'ancien « Classique » (R = h, G = B = o) donne un rouge pur sans nuance.
+4. **Historique de la référence**, lu dans `starless.xisf` :
+   - AutoDBE, BackgroundNeutralization, ABE, DBE, BackgroundNeutralization ;
+   - BXT en correction seule, puis BXT 0,9/0,25 ;
+   - SXT linéaire ;
+   - NXT 0,9 ;
+   - étirement lié statistique (médiane cible 0,15, 20 % luminance) et normalisation au maximum ;
+   - courbe K de contraste ;
+   - **NarrowbandNormalization** : palette HOO, Blend_Mode1, haBlend 0,529, o3Boost 2, shadowpoint 1, highlightReduction 1,584, brightness 0,872 ;
+   - DarkStructureEnhance ;
+   - courbes G/B, puis saturation, R, teinte.
+5. **Essai de reproduction.** Rejouée sur le master propre, cette chaîne donne, jusqu'à NBN inclus, la bonne forme et le grand cœur bleu (rendu encore terne). Les courbes finales, rejouées telles quelles, rendent au contraire le ciel rouge (médiane R 0,74). Elles dépendaient d'un état intermédiaire qu'on ne peut pas reproduire. Conclusion : on garde NBN, mais on remplace les courbes par des réglages calibrés sur des mesures.
+
+**Choix de l'utilisateur (2026-12-22)** : le nouveau « Classique » s'appuie sur le process natif NarrowbandNormalization, comme AstroWizard. « Orange v3 » reste inchangé.
+
+## Mesures cibles sur la référence
+
+Mesurées sur `traités/starless.xisf`, image entière, un pixel sur deux.
+
+| Mesure | Valeur | Tolérance proposée |
+|---|---|---|
+| Luminance du ciel (centile 30 de L) | 0,069 (médiane de L : 0,074) | ± 0,010 |
+| Couleur du ciel (R, G, B) | 0,055 ; 0,066 ; 0,093 (bleu nuit) | B > G > R |
+| Hα brillant (L > 0,3, teinte < 45° ou > 330°) : teinte, saturation, L | 11,6° ; 0,35 ; 0,44 | ± 4° ; ± 0,07 ; ± 0,06 |
+| OIII brillant (L > 0,3, teinte 180–250°) : teinte, saturation, L | 213,5° ; 0,33 ; 0,52 | ± 6° ; ± 0,07 ; ± 0,06 |
+| Répartition des pixels L > 0,3 : blanc (sat < 0,18) / rouge / bleu | 32 % / 31 % / 37 % | ± 8 points chacun |
+| Écrêtage hors étoiles | — | < 0,1 % |
+
+Les mêmes mesures seront codées dans un module de test, pour être appliquées de la même façon au script et à la référence.
+
+## Périmètre
+
+Dans le périmètre :
+- un nouveau mode de composition, « NBN », utilisé par le préréglage « Classique » ;
+- la production, dans l'étage A, d'un RGB sans étoiles étiré pour ce mode ;
+- les réglages de ce mode dans le dialogue (expert et simplifié) ;
+- leur calibrage sur SH2-142 ;
+- la mise à jour des tests, du README et du PDF.
+
+Hors périmètre :
+- le prétraitement (le master reste à faire avant, comme aujourd'hui) ;
+- DarkStructureEnhance : c'est un script, non appelable depuis un script sans le recopier. Les passes LHE existantes jouent ce rôle de contraste. À revoir si la comparaison visuelle le réclame ;
+- toute modification de « Orange v3 ».
+
+## Conception
+
+### Mode de composition
+
+Chaque préréglage porte une clé `method` :
+- `"formulas"` : « Orange v3 », formules PixelMath actuelles, inchangées ;
+- `"nbn"` : nouveau « Classique ».
+
+`HOO.stageB` choisit la branche selon `p.method`. L'ancien « Classique » (R = h, G = B = o) disparaît. Un utilisateur qui le voudrait encore peut le retrouver en « Personnalisé », à partir d'Orange v3.
+
+### Étage A
+
+L'étage A étire déjà une copie RGB du master (MAS avec saturation), puis la passe dans SXT pour en tirer les étoiles. **La partie sans étoiles de cette copie, aujourd'hui jetée, est gardée** sous le nom `RGB_sl`. Elle ne coûte aucun calcul de plus. NXT y est appliqué avec un réglage propre, `nxtRGB` : 0,7 par défaut, à calibrer (AstroWizard utilisait 0,9).
+
+Les canaux `Ha_sl`, `O_n` et `O_smooth` restent produits dans les deux modes, puisque l'aperçu peut passer d'un préréglage à l'autre sans relancer l'étage A.
+
+**Repli, si le calibrage l'exige.** Le fond de MAS (cible 0,12) n'est pas celui d'AstroWizard (étirement statistique lié, médiane 0,15, fait avant SXT). Si `RGB_sl` étiré par MAS ne permet pas d'atteindre les cibles, on ajoute un étirement statistique lié identique à celui d'AstroWizard (formules de l'historique, médiane cible réglable), appliqué à une copie linéaire passée dans SXT. Cela ajoute une passe SXT à l'étage A. Cette décision sera prise à l'étape de calibrage et notée dans ce document.
+
+### Étage B, mode NBN
+
+Sur une copie de `RGB_sl` :
+1. **Point noir et contraste** : `(x − noirC)/(1 − noirC)`, avec `noirC = m_L + kNc·s_L` (statistiques robustes de la luminance, comme les autres seuils automatiques ; `noirC` peut être imposé), puis une courbe de contraste à un point (`contrastC`). Le but est de ramener le ciel vers 0,07 sans étouffer les extensions faibles.
+2. **NarrowbandNormalization**, palette HOO. Réglages exposés, avec ceux de la référence comme valeurs de départ :
+   - `nbnBlendMode` 1 ;
+   - `nbnHaBlend` 0,529 ;
+   - `nbnO3Boost` 2 ;
+   - `nbnShadowpoint` 1 ;
+   - `nbnHighlight` 1,584 ;
+   - `nbnBrightness` 0,872 ;
+   - `nbnScnr` 0.
+   
+   La luminosité de NBN reste sur Off.
+3. **Couleur** : saturation globale (`satC`, par une courbe S ou par ColorSaturation) et rotation fine de la teinte du Hα (`hueHa`, par défaut 0). Ces deux réglages remplacent les courbes d'AstroWizard et sont calibrés sur la teinte et la saturation mesurées.
+4. **Ciel** : léger piédestal bleu nuit, `skyC` (R, G, B), ajouté sous le signal. Il vaut 0 si le calibrage montre que NBN donne déjà le bon ciel.
+5. **Contraste local** : les deux passes LHE existantes, avec leurs réglages actuels (quantités calibrées pour ce mode).
+
+Puis, comme dans l'autre mode, on ajoute les **étoiles** : étoiles RGB naturelles, à pleine intensité, saturation ×0,45, en screen. Les réglages d'étoiles sont communs aux deux modes.
+
+### Dialogue
+
+- Le sélecteur propose toujours « Orange v3 », « Classique » et « Personnalisé ».
+- Les groupes de réglages dépendent du mode : en mode NBN, on masque les groupes propres aux formules (couleurs h/O, seuils OIII) et on affiche un groupe « NarrowbandNormalization » et un groupe « Couleur » (point noir, contraste, saturation, teinte Hα, ciel).
+- **Niveau simplifié en mode NBN** : `nbnO3Boost`, `nbnHaBlend`, `nbnBrightness`, `kNc`, `satC`, les deux quantités LHE, `starsF` et `starsSat`, plus « Garder aussi la vue sans étoiles ».
+- Passer d'un préréglage à l'autre change le mode. Toucher un réglage fait passer à « Personnalisé », en gardant le mode du préréglage d'origine.
+- **Réglages mémorisés.** Les réglages enregistrés avant ce changement, avec l'ancien Classique, sont détectés par un numéro de version des réglages. Le dialogue repart alors du préréglage mémorisé avec ses nouvelles valeurs, sans erreur.
+
+### Aperçu
+
+Rien ne change : l'étage B en mode NBN (une copie, NBN, courbes, LHE) doit rester sous la seconde sur l'aperçu réduit.
+
+## Critères de succès
+
+1. **SH2-142, sans interface** : nouveau test `tests/run_sh2142.js`, sur le master propre en pleine résolution, préréglage Classique. On compare les mesures du tableau ci-dessus, prises sur la vue sans étoiles du script et sur `traités/starless.xisf`. Toutes doivent être dans leurs tolérances.
+2. **Comparaison visuelle** : la vue avec étoiles, côte à côte avec `SH2-142_S50Pro_6H05_PI.jpg`, est jugée proche par l'utilisateur. C'est le critère décisif : les mesures servent à converger, pas à trancher.
+3. **Non-régression d'IC 405** : `run_ic405` sur Orange v3 donne toujours « PASS IC 405 reproduit la v3 », avec les mêmes mesures.
+4. **IC 405 en Classique** : le rendu est exploitable (Hα rouge, cœur OIII bleuté visible, ciel sombre), sans erreur. Contrôle visuel seulement.
+5. **Suite rapide** : tous les tests passent. Les tests de l'ancien Classique sont remplacés par des tests du mode NBN : branche choisie, réglages, niveaux du dialogue, migration des réglages mémorisés.
+6. **Aperçu** : l'étage B en mode NBN prend moins d'une seconde, et sa teinte est cohérente avec la pleine résolution (Hα à ± 3°).
+
+## Risques
+
+- **Comportement de NBN** : NBN dépend fortement du niveau du fond en entrée. Le fond de MAS diffère de celui d'AstroWizard. Parade : le repli décrit à l'étage A.
+- **Paramètres PJSR de NBN** : ils sont lus avec `describe_process` (fait). Les énumérations valent Palette_HOO = 0, Blend_Mode1 = 0, Lightness_Off = 0.
+- **Calibrage sur une seule cible** : le Classique risque d'être trop taillé pour le Wizard. On le contrôle par le critère 4 (IC 405).
+- **Taille du dialogue** : des groupes qui changent selon le mode réutilisent `applyLevel()`. Il faut vérifier que la hauteur du dialogue suit.
+
+## Questions ouvertes (non bloquantes)
+
+- Les étoiles de la référence paraissent plus colorées que les nôtres (saturation ×0,45). On compare après calibrage, et on ne change le réglage par défaut des étoiles que si l'utilisateur le demande.
+- DarkStructureEnhance : à recopier plus tard, si les passes LHE ne suffisent pas à creuser les structures sombres.
