@@ -161,3 +161,4 @@ Les derniers réglages sont conservés avec `Settings` de PixInsight et recharg�
   | Luminosité du Hα | 0,350 | 0,346 |
   | Luminosité du cœur | 0,648 | 0,641 |
 - **Écart visuel restant** : les étoiles sont un peu moins brillantes et moins nombreuses que dans la v3. La v3 tirait ses étoiles du RGB final (courbes, région de fond manuelle), alors que le script part d'un RGB étiré par MAS seul.
+- **Validation de l'utilisateur** (2026-12-22) : la comparaison avec la v3 est jugée « parfaite ». Les étoiles restent telles quelles, sans réglage d'éclat supplémentaire.
