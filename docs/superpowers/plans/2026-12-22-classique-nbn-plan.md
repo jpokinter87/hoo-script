@@ -98,6 +98,9 @@ Avant le code, on relit `describe_process` pour `NarrowbandNormalization`, `Curv
 - **Test d'abord** : sur `traités/starless.xisf`, ouvert en lecture seule puis fermé, `hooMeasures` doit redonner les valeurs du tableau de la spécification (0,069 ; 11,6° ; 213,5° ; 32/31/37 %). Cela valide le code de mesure.
 - `tests/run_sh2142.js` : `HOO.process` en pleine résolution sur `output/sh2-142_crop_gc_spcc_bxt_nxt_linear.xisf`, préréglage Classique, `keepStarless`. On compare les mesures aux tolérances, puis on produit une planche côte à côte avec `SH2-142_S50Pro_6H05_PI.jpg`. Les vues créées sont ensuite fermées.
 - → **vérifier** : la mesure de la référence est reproduite. On note le premier écart du script, qui n'est pas encore calibré. Commit.
+- **Résultat (2026-12-22)** :
+  - `test_measure_ref` PASS : ciel L 0,069 (médiane 0,074), RGB 0,055/0,066/0,093 ; Hα 11,6°, s 0,35, L 0,44 ; OIII 213,5°, s 0,33, L 0,52 ; 32/31/37 %. **Précision de la définition** : un pixel L > 0,3 de saturation < 0,18 est « blanc » et sort des statistiques Hα/OIII ; la teinte Hα est une médiane ramenée autour de 0°. Sans cette exclusion : Hα 14,5°, s 0,28.
+  - `run_sh2142` (33 s), premier écart, échec attendu : ciel L 0,049, RGB 0,041/0,042/0,043 (gris, pas bleu nuit) ; **aucun pixel rouge** (Hα NaN, 21/0/79 %) ; OIII 213,2°, s 0,24, L 0,38 ; écrêtage 0 %. Planche `pixinsight/agentic/scratch/sh2142_classic_step4_board.jpg` : forme et voile bleu présents, ni orange ni rouge, nébuleuse terne.
 
 ### 5. Calibrage sur SH2-142
 - On ajuste les valeurs par défaut de Classique (`kNc`, `contrastC`, `satC`, `hueHa`, `skyC`, `nxtRGB`, quantités LHE, réglages NBN si nécessaire) jusqu'à respecter toutes les tolérances. Le calibrage se fait sur l'aperçu pour itérer vite, puis la validation en pleine résolution.
