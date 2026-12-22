@@ -454,9 +454,99 @@ HOO.stageB = function (ch, params) {
    throw new Error("Mode de composition inconnu : " + p.method);
 };
 
-// Mode NBN : NarrowbandNormalization sur le RGB sans étoiles (étape 3 du plan).
+// Coefficients de luminance (Rec. 709), comme l'étirement d'AstroWizard.
+HOO.LUMA = [0.2126, 0.7152, 0.0722];
+
+// Expressions PixelMath (R, G, B) de l'étape couleur du mode NBN :
+//  1. rotation de teinte de hueHa degrés autour de l'axe des gris, pondérée par
+//     w = min(1, 3·(R − max(G, B))/R) : pleine sur le Hα, nulle sur l'OIII et les gris ;
+//  2. saturation satC autour de la moyenne des trois canaux ;
+//  3. piédestal du ciel : sky + (1 − sky)·x.
+HOO.nbnColorExprs = function (p) {
+   var n = HOO.num;
+   var th = p.hueHa * Math.PI / 180;
+   var c = Math.cos(th), k = (1 - c) / 3, q = Math.sin(th) / Math.sqrt(3);
+   var d = n(c + k), m = n(k - q), P = n(k + q);
+   var rot = [[d, m, P], [P, d, m], [m, P, d]];
+   var T = ["$T[0]", "$T[1]", "$T[2]"], H = ["hR", "hG", "hB"];
+   var head = "w = min(1, max(0, 3*($T[0] - max($T[1], $T[2]))/max($T[0], 0.000001)));\n";
+   for (var i = 0; i < 3; i++)
+      head += H[i] + " = " + T[i] + " + w*(" + rot[i][0] + "*$T[0] + " + rot[i][1] + "*$T[1] + " +
+         rot[i][2] + "*$T[2] - " + T[i] + ");\n";
+   head += "mm = (hR + hG + hB)/3;\n";
+   var sky = [p.skyCR, p.skyCG, p.skyCB], e = [];
+   for (var j = 0; j < 3; j++)
+      e.push(head + n(sky[j]) + " + " + n(1 - sky[j]) + "*(mm + " + n(p.satC) + "*(" + H[j] + " - mm))");
+   return e;
+};
+
+// Mode NBN : NarrowbandNormalization sur le RGB sans étoiles débruité (HOO.nbnInput).
+// Point noir noirC = m_L + kNc·s_L (luminance ; p.noirC numérique l'impose), contraste
+// x + contrastC·x(1 − x)(2x − 1) (monotone pour |contrastC| ≤ 1, fixe 0, ½ et 1), NBN,
+// couleur (HOO.nbnColorExprs), passes LHE. Rend { window, thresholds: { noirC } }.
 HOO.stageBNbn = function (ch, p) {
-   throw new Error("Le mode NBN (Classique) n'est pas encore disponible.");
+   var n = HOO.num;
+   var src = HOO.nbnInput(ch, p);
+   var lw = null, out = null;
+   try {
+      lw = HOO.newImage(src.mainView,
+         n(HOO.LUMA[0]) + "*$T[0] + " + n(HOO.LUMA[1]) + "*$T[1] + " + n(HOO.LUMA[2]) + "*$T[2]", "L", 2);
+      var sL = HOO.robustStats(lw.mainView.image);
+      var noirC = typeof p.noirC === "number" && isFinite(p.noirC) ? p.noirC : sL.m + p.kNc * sL.s;
+      noirC = Math.min(noirC, 1 - HOO.EPS);
+
+      // 1. Point noir et contraste, sur une copie (l'entrée sert de cache).
+      var x = "max(0, ($T - " + n(noirC) + ")/" + n(1 - noirC) + ")";
+      var expr = p.contrastC ? x + " + " + n(p.contrastC) + "*" + x + "*(1 - " + x + ")*(2*" + x + " - 1)" : x;
+      out = HOO.newImage(src.mainView, expr, "HOO_sl", 0);
+
+      // 2. NarrowbandNormalization, palette HOO, luminosité sur Off.
+      var N = new NarrowbandNormalization;
+      N.palette = NarrowbandNormalization.Palette_HOO;
+      N.lightness = NarrowbandNormalization.Lightness_Off;
+      N.blendMode = [NarrowbandNormalization.Blend_Mode1, NarrowbandNormalization.Blend_Mode2,
+         NarrowbandNormalization.Blend_Mode3][p.nbnBlendMode - 1];
+      N.haBlend = p.nbnHaBlend;
+      N.o3Boost = p.nbnO3Boost;
+      N.s2Boost = 1;
+      N.shadowpoint = p.nbnShadowpoint;
+      N.highlightReduction = p.nbnHighlight;
+      N.brightness = p.nbnBrightness;
+      N.scnr = p.nbnScnr;
+      HOO.checkAbort();
+      if (!N.executeOn(out.mainView, false))
+         throw new Error("NarrowbandNormalization a échoué.");
+
+      // 3. Teinte du Hα, saturation et ciel.
+      if (p.hueHa || p.satC !== 1 || p.skyCR || p.skyCG || p.skyCB) {
+         var e = HOO.nbnColorExprs(p);
+         var pm = new PixelMath;
+         pm.useSingleExpression = false;
+         pm.expression = e[0];
+         pm.expression1 = e[1];
+         pm.expression2 = e[2];
+         pm.symbols = "w,hR,hG,hB,mm";
+         pm.createNewImage = false;
+         pm.truncate = true;
+         pm.truncateLower = 0;
+         pm.truncateUpper = 1;
+         pm.rescale = false;
+         HOO.checkAbort();
+         if (!pm.executeOn(out.mainView, false))
+            throw new Error("PixelMath (couleur du mode NBN) a échoué.");
+      }
+
+      // 4. Contraste local, rayons mis à l'échelle de l'aperçu.
+      if (p.lhe1) HOO.lhe(out.mainView, p.lhe1Radius * p.scale, p.lhe1Slope, p.lhe1Amount);
+      if (p.lhe2) HOO.lhe(out.mainView, p.lhe2Radius * p.scale, p.lhe2Slope, p.lhe2Amount);
+
+      return { window: out, thresholds: { noirC: noirC } };
+   } catch (e2) {
+      if (out && !out.isNull) out.forceClose();
+      throw e2;
+   } finally {
+      if (lw && !lw.isNull) lw.forceClose();
+   }
 };
 
 // Mode formules : composition PixelMath des canaux Hα et OIII (« Orange v3 »).

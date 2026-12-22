@@ -80,6 +80,19 @@ Avant le code, on relit `describe_process` pour `NarrowbandNormalization`, `Curv
   - aucune vue temporaire ne reste ouverte.
 - → **vérifier** : PASS, avec la durée de l'étage B sur l'aperçu de SH2-142 (< 1 s). Commit.
 
+**`describe_process` (2026-12-22).**
+- `NarrowbandNormalization` : `palette`, `lightness`, `blendMode`, `haBlend` (0,6 par défaut), `o3Boost`, `s2Boost`, `shadowpoint`, `highlightReduction`, `brightness`, `scnr`. Constantes : Palette_HOO 0, SHO 1, HSO 2, HOS 3 ; Lightness_Off 0, Preserve 1, Ha 2, OIII 3, SII 4 ; Blend_Mode1 0, Mode2 1, Mode3 2.
+- `CurvesTransformation` : courbes `R G B K A L a b c H S`, chacune avec son type d'interpolation `<x>t` (CubicSpline 0, Linear 1, AkimaSubsplines 2).
+- `ColorSaturation` : `HS` (courbe saturation selon la teinte), `HSt`, `hueShift` (décalage de l'axe des teintes de la courbe, pas de l'image).
+
+**Résultat (2026-12-22).** La suite rapide passe : 31 PASS (les 28 d'avant, plus « NBN : couleurs », « NBN : ciel et point noir » et « NBN : teinte et saturation »). Seules les 4 vues de l'utilisateur restent ouvertes. Sur le RGB synthétique, le Hα sort à 31,7° et l'OIII à 214,2°, et `hueHa` +5 donne +4,56°. Aperçu de SH2-142 (846 px), préréglage Classique : étage B 0,29 s avec l'entrée NBN en cache. Le premier appel prend 1,48 s, car il inclut le NXT de l'entrée, fait une seule fois. Le rendu, non calibré, montre la forme et le grand cœur bleu, mais presque pas de Hα rouge : c'est l'objet de l'étape 5.
+
+Écarts avec le plan :
+- `noirC` **n'est pas encore ajouté à `MANUAL_THRESHOLDS`**. Le dialogue (`apply()`) lit `t[name]` pour chaque seuil de cette liste, et les deux modes ne rendent pas les mêmes seuils : l'ajout ferait planter « Appliquer » dans les deux modes. Il se fera à l'étape 6, avec des seuils propres à chaque mode. D'ici là, `p.noirC` numérique impose le point noir, avec la même convention que `HOO.thresholds`.
+- **Contraste** : pas de CurvesTransformation, mais un terme dans le PixelMath du point noir, `x + contrastC·x(1 − x)(2x − 1)`. Il est monotone pour |contrastC| ≤ 1 et fixe 0, ½ et 1 : contrastC > 0 assombrit le bas (ciel) et éclaircit le haut. Une seule passe, sans courbe à construire.
+- **Saturation, teinte et ciel** : un seul PixelMath (`HOO.nbnColorExprs`), sans CurvesTransformation. La courbe H de CurvesTransformation ne peut pas faire tourner les teintes du Hα, qui sont à cheval sur 0°/360°. La teinte tourne autour de l'axe des gris d'un angle `hueHa`, avec un poids w = min(1, 3·(R − max(G, B))/R) : plein sur le Hα, nul sur l'OIII et les gris (vérifié : l'OIII bouge de moins de 1°). La saturation `satC` agit autour de la moyenne des canaux, comme pour les étoiles. Le ciel vaut `skyC + (1 − skyC)·x`. Ce PixelMath est sauté quand ces réglages sont neutres.
+- Luminance des statistiques : Rec. 709 (`HOO.LUMA`), comme l'étirement d'AstroWizard.
+
 ### 4. Mesures de la référence et test `run_sh2142.js`
 - `tests/measure_hoo.js` contient la fonction `hooMeasures(view, step)`, qui reprend le code des mesures de la spécification : luminance Rec.709, HSV, ciel au centile 30 de L, Hα et OIII brillants, répartition blanc/rouge/bleu, écrêtage hors étoiles.
 - **Test d'abord** : sur `traités/starless.xisf`, ouvert en lecture seule puis fermé, `hooMeasures` doit redonner les valeurs du tableau de la spécification (0,069 ; 11,6° ; 213,5° ; 32/31/37 %). Cela valide le code de mesure.

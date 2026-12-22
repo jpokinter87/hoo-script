@@ -104,9 +104,97 @@ function test_lhe_runs() {
    return pass("LHE");
 }
 
+// ---------------------------------------------------------------------------
+// Mode NBN (Classique) : RGB synthétique injecté comme RGB_sl
+// ---------------------------------------------------------------------------
+
+// Teinte HSV en degrés, dans [0, 360).
+function hueOf(v) {
+   var mx = Math.max(v[0], v[1], v[2]), mn = Math.min(v[0], v[1], v[2]), d = mx - mn;
+   if (d <= 0) return 0;
+   var h = mx === v[0] ? ((v[1] - v[2]) / d) % 6 : (mx === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4);
+   h *= 60;
+   return h < 0 ? h + 360 : h;
+}
+
+// 64 × 64 px : lignes 0–11 « Hα » (R fort), 12–23 « OIII » (G = B forts), 24–63 fond gris
+// (62,5 % de l'image : il fait la médiane de la luminance, avec un MAD nul).
+var NBN_BG = 0.1;
+function nbnRGBWindow() {
+   var S = 64;
+   var w = new ImageWindow(S, S, 3, 32, true, true, HOO.uid("test_RGB"));
+   var zone = [[0.6, 0.12, 0.12], [0.15, 0.5, 0.5], [NBN_BG, NBN_BG, NBN_BG]];
+   w.mainView.beginProcess();
+   for (var c = 0; c < 3; c++) {
+      var a = new Float32Array(S * S);
+      for (var y = 0; y < S; y++)
+         for (var x = 0; x < S; x++)
+            a[y * S + x] = zone[y < 12 ? 0 : (y < 24 ? 1 : 2)][c];
+      w.mainView.image.setSamples(a, new Rect(0, 0, S, S), c);
+   }
+   w.mainView.endProcess();
+   return w;
+}
+
+function nbnAt(w, y) {
+   var img = w.mainView.image;
+   return [img.sample(32, y, 0), img.sample(32, y, 1), img.sample(32, y, 2)];
+}
+
+// Compose en mode NBN ; rend { ha, o3, bg, noirC } (couleurs au centre de chaque zone).
+function composeNbn(extra) {
+   var ch = { RGB_sl: nbnRGBWindow() };
+   var out = null;
+   try {
+      var p = HOO.withDefaults({ nxtRGB: 0, lhe1: false, lhe2: false }, HOO.PRESETS.classic);
+      p = HOO.withDefaults(extra || {}, p);
+      out = HOO.stageB(ch, p);
+      assertTrue(out.window.mainView.image.isColor, "NBN : sortie RGB");
+      assertTrue(out.window.visible === false, "NBN : sortie cachée");
+      assertTrue(out.window !== ch.RGB_sl && out.window !== ch.RGB_n, "NBN : l'entrée (cache) n'est pas modifiée");
+      return { ha: nbnAt(out.window, 6), o3: nbnAt(out.window, 18), bg: nbnAt(out.window, 50),
+         noirC: out.thresholds.noirC };
+   } finally {
+      if (out) out.window.forceClose();
+      HOO.disposeChannels(ch);
+   }
+}
+
+function test_nbn_colors() {
+   var r = composeNbn();
+   var hHa = hueOf(r.ha), hO = hueOf(r.o3);
+   assertTrue(hHa < 45 || hHa > 330, "NBN : zone Hα rouge (teinte " + hHa.toFixed(1) + "°, " + r.ha.join("/") + ")");
+   assertTrue(hO >= 180 && hO <= 250, "NBN : zone OIII bleutée (teinte " + hO.toFixed(1) + "°, " + r.o3.join("/") + ")");
+   assertNear(r.noirC, NBN_BG, 1e-4, "NBN : noirC = m_L + kNc·s_L (fond uniforme : s_L = 0)");
+   return pass("NBN : couleurs (Hα " + hHa.toFixed(1) + "°, OIII " + hO.toFixed(1) + "°)");
+}
+
+function test_nbn_sky() {
+   var sky = [0.02, 0.03, 0.05];
+   var r = composeNbn({ skyCR: sky[0], skyCG: sky[1], skyCB: sky[2] });
+   for (var c = 0; c < 3; c++)
+      assertNear(r.bg[c], sky[c], 0.005, "NBN : fond au point noir → skyC, canal " + c);
+   var m = composeNbn({ noirC: 0.05 });
+   assertNear(m.noirC, 0.05, 1e-9, "NBN : noirC imposé");
+   return pass("NBN : ciel et point noir");
+}
+
+function test_nbn_hue() {
+   var a = composeNbn(), b = composeNbn({ hueHa: 5 });
+   var d = hueOf(b.ha) - hueOf(a.ha);
+   if (d > 180) d -= 360;
+   if (d < -180) d += 360;
+   assertNear(d, 5, 1.5, "NBN : hueHa +5 décale la teinte du Hα");
+   assertNear(hueOf(b.o3), hueOf(a.o3), 1, "NBN : hueHa ne touche pas l'OIII");
+   var s = composeNbn({ satC: 1.5 });
+   assertTrue(s.ha[0] - s.ha[2] > a.ha[0] - a.ha[2], "NBN : satC > 1 sature davantage");
+   return pass("NBN : teinte et saturation (Δ " + d.toFixed(2) + "°)");
+}
+
 function test_stageB() {
    var before = openWindowIds().length;
-   var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs()];
+   var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs(),
+      test_nbn_colors(), test_nbn_sky(), test_nbn_hue()];
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
    return r.join("\n");
 }
