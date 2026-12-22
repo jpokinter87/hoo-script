@@ -76,6 +76,7 @@ Ce résultat est recalculé seulement si un réglage de l'étage A change. Un bo
 | point noir Hα 0,11 | `m_Hα + kN·s_Hα` | `kN` |
 | amplitude Hα 0,63 | point blanc = percentile 99,9 du Hα sans étoiles | percentile |
 | seuil OIII 0,130 / 0,131 | `m_O + kO·s_O` | `kO` |
+| largeur de rampe OIII 0,05 | `kA·s_O` (ajout du 2026-12-22, étape 2) | `kA` |
 | porte OIII lissé 0,127 / largeur 0,012 | `m_Os + kG·s_Os`, largeur `wG·s_Os` | `kG`, `wG` |
 
 Les valeurs par défaut de `kN`, `kO`, `kG` et `wG` seront calibrées pour retrouver les seuils d'IC 405.
