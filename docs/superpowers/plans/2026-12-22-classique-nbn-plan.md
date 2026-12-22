@@ -118,6 +118,14 @@ Avant le code, on relit `describe_process` pour `NarrowbandNormalization`, `Curv
   - `test_settings` : migration d'un jeu v1 (ancien Classique) vers les nouvelles valeurs, sans erreur ; aller-retour v2 de `method` ;
   - `test_dialog` : les lignes Classique sont réécrites. En mode NBN, les groupes formules sont masqués et les groupes NBN visibles, dans les deux niveaux. « Appliquer » en Classique est comparé à `HOO.process` avec une tolérance. La hauteur du dialogue suit.
 - → **vérifier** : suite rapide PASS. Puis l'utilisateur essaie depuis le menu sur SH2-142 : bascule des préréglages, aperçu, Appliquer. Commit.
+- **Fait (2026-12-22)** :
+  - `HOO.DEFAULTS_NBN` porte les réglages du Classique ; les deux préréglages en héritent (inutilisés en mode formules), pour que chaque curseur ait une valeur. Classique = Orange v3 + `method: "nbn"`.
+  - `HOO.PARAMS` : champ `modes`, `HOO.paramInMode(d, method)`. Groupes N (NarrowbandNormalization : `nbnTarget`, `nxtRGB`, `nbn*`) et K (Couleur : `contrastC`, `satC`, `hueHa`, `skyC*`), `kNc` dans T. Plages NBN relevées dans PixInsight : haBlend 0–1, o3Boost 0,5–2, shadowpoint 0–1, highlightReduction 0,5–2, brightness 0,5–2, scnr 0–1.
+  - **Écart** : en mode NBN, on masque aussi les réglages de l'étage A sans effet dans ce mode (`kLeak`, `nxtHa`, `nxtO`, `nxtOn`, `nxtOnDetail`, `sigma*`). Les réglages MAS et la région de fond restent : ils étirent les étoiles.
+  - Seuils par mode : `HOO.MANUAL_THRESHOLDS_BY_MODE`, `HOO.thresholdNames(method)` ; `noirC` imposable en NBN ; une ligne de seuil par mode dans le dialogue (`thresholdRows`).
+  - `HOO.SETTINGS_VERSION` = 2 (clé `settingsVersion`). Version absente ou < 2 avec le Classique mémorisé : `presetParams("classic")` + niveau expert mémorisé.
+  - **Bug trouvé** : `adjustToContents()` fixe la taille minimale à la taille atteinte, donc le dialogue ne rétrécissait jamais. Corrigé par `fitToContents()` (`setVariableSize()` puis `adjustToContents()`), testé par « dialogue : hauteur selon le mode ». Constat non corrigé : en expert, tous groupes ouverts, le dialogue (≈ 970 px) dépasse un écran de 917 px.
+  - Suite rapide : **38 PASS** en 56 s.
 
 ### 7. Non-régression
 - `run_ic405` sur Orange v3 : « PASS IC 405 reproduit la v3 », avec les mesures des étapes 6 à 9 du plan initial.

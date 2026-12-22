@@ -27,14 +27,17 @@ function test_dialog_controls(d) {
    d.presetCombo.onItemSelected(1);
    assertTrue(d.state.method === "nbn" && d.state.preset === "classic", "Classique appliqué");
 
-   d.controls.noirHa_on.checked = true;
-   d.controls.noirHa_on.onCheck(true);
-   assertTrue(d.controls.noirHa_val.enabled, "valeur du seuil activée");
-   assertTrue(d.presetCombo.currentItem === 2, "seuil imposé → Personnalisé");
+   assertTrue(d.presetCombo.currentItem === 1, "Classique affiché");
+   assertNear(d.controls.nbnO3Boost.value, HOO.PRESETS.classic.nbnO3Boost, 1e-9, "curseur NBN rempli");
+
+   d.controls.noirC_on.checked = true;
+   d.controls.noirC_on.onCheck(true);
+   assertTrue(d.controls.noirC_val.enabled, "valeur du point noir activée");
+   assertTrue(d.presetCombo.currentItem === 2 && d.state.method === "nbn", "point noir imposé → Personnalisé, mode gardé");
 
    runAndClose(d);
    var r = HOO.loadSettings();
-   assertTrue(r.preset === "classic" && r.noirHa_on === true, "réglages mémorisés à la fermeture");
+   assertTrue(r.preset === "classic" && r.noirC_on === true, "réglages mémorisés à la fermeture");
    assertTrue(r.method === "nbn", "mode relu avec le préréglage");
    return pass("dialogue : contrôles et mémorisation");
 }
@@ -65,15 +68,98 @@ function test_dialog_levels(d) {
       s.expert = false;
       assertTrue(JSON.stringify(s) === before, "bascule sans effet sur les réglages");
 
+      // Classique, expert : groupes du mode NBN, canaux Hα/OIII et formules masqués.
+      // Les groupes Canaux et Seuils, repliés par défaut, sont ouverts le temps du test.
+      d.groupExpanded.A = d.groupExpanded.T = true;
       d.resetTo("classic");
       assertTrue(d.state.expert === true && d.expertCheck.checked, "préréglage : niveau gardé");
+      assertTrue(d.groupBars.N.visible && d.groupBars.K.visible, "NBN : groupes NBN et Couleur visibles");
+      assertTrue(!d.groupBars.B.visible && !d.controls.gH.visible, "NBN : couleurs des formules masquées");
+      assertTrue(d.groupBars.T.visible && d.controls.kNc.visible && !d.controls.kN.visible, "NBN : seuils, kNc seul");
+      assertTrue(d.thresholdBlock.visible && d.thresholdRows.noirC.visible && !d.thresholdRows.noirHa.visible,
+         "NBN : point noir imposable, seuils des formules masqués");
+      assertTrue(d.controls.masTarget.visible && !d.controls.kLeak.visible && d.controls.nxtRGB.visible,
+         "NBN : MAS (étoiles) et NXT de l'entrée visibles, fuite masquée");
+
       d.expertCheck.checked = false;
       d.expertCheck.onCheck(false);
       assertTrue(!d.controls.gH.visible && d.presetCombo.currentItem === 1, "retour au simplifié");
+      assertTrue(d.controls.nbnO3Boost.visible && d.controls.satC.visible && d.controls.kNc.visible,
+         "NBN simplifié : réglages principaux visibles");
+      assertTrue(!d.controls.gammaHa.visible && !d.controls.nbnScnr.visible && !d.thresholdBlock.visible,
+         "NBN simplifié : le reste masqué");
+
+      // Repasser à Orange v3 rend les groupes des formules.
+      d.resetTo("orangeV3");
+      assertTrue(d.controls.gammaHa.visible && !d.groupBars.N.visible && !d.groupBars.K.visible,
+         "formules : groupes NBN masqués");
    } finally {
+      d.groupExpanded.A = d.groupExpanded.T = false;
       d.hide();
    }
    return pass("dialogue : niveaux de réglages");
+}
+
+// La hauteur du dialogue suit les lignes visibles, dans les deux sens (groupes par défaut).
+function test_dialog_height(d) {
+   try {
+      d.show();
+      d.state.expert = false;
+      d.resetTo("orangeV3");
+      var hS = d.height;
+      d.state.expert = true;
+      d.resetTo("orangeV3");
+      var hF = d.height;
+      d.resetTo("classic");
+      var hN = d.height, inside = d.applyButton.position.y + d.applyButton.height <= d.height;
+      d.state.expert = false;
+      d.resetTo("orangeV3");
+      var hS2 = d.height;
+      assertTrue(inside, "boutons dans le dialogue");
+      assertTrue(hF !== hN && hN > hS && hS2 === hS,
+         "hauteur : simplifié " + hS + ", formules " + hF + ", NBN " + hN + ", retour " + hS2);
+   } finally {
+      d.state.expert = false;
+      d.resetTo("orangeV3");
+      d.hide();
+   }
+   return pass("dialogue : hauteur selon le mode");
+}
+
+// Appliquer en Classique : point noir calculé affiché, image = HOO.process (tolérance).
+function test_dialog_apply_classic(d) {
+   var crop = openIC405Crop("hoo_test_dlgc");
+   var ref = null;
+   try {
+      d.resetTo("classic");
+      d.targetView = crop.mainView;
+      d.apply();
+      assertTrue(HOO.viewExists("hoo_test_dlgc_HOO"), "vue produite par Appliquer (Classique)");
+      assertTrue(d.state.noirC_val > 0 && !d.state.noirC_on, "point noir calculé affiché, non imposé");
+      ref = HOO.process(crop.mainView, { preset: "classic", show: false });
+      assertNear(d.state.noirC_val, ref.thresholds.noirC, 1e-3, "noirC = HOO.process");
+      var dm = meanAbsDiff(ref.hoo.mainView.image, ImageWindow.windowById("hoo_test_dlgc_HOO").mainView.image);
+      assertTrue(dm.mean < 2e-3 && dm.max < 0.05, "Appliquer (Classique) = HOO.process (écart moyen " +
+         dm.mean.toExponential(2) + ", max " + dm.max.toFixed(4) + ")");
+   } finally {
+      if (ref) ref.hoo.forceClose();
+      if (HOO.viewExists("hoo_test_dlgc_HOO")) ImageWindow.windowById("hoo_test_dlgc_HOO").forceClose();
+      crop.forceClose();
+   }
+   return pass("dialogue : Appliquer (Classique)");
+}
+
+function meanAbsDiff(ia, ib) {
+   var a = allSamples(ia), b = allSamples(ib);
+   var sum = 0, max = 0, count = 0;
+   for (var c = 0; c < a.length; c++)
+      for (var j = 0; j < a[c].length; j++) {
+         var dv = Math.abs(a[c][j] - b[c][j]);
+         sum += dv;
+         if (dv > max) max = dv;
+         count++;
+      }
+   return { mean: sum / count, max: max };
 }
 
 function test_dialog_apply(d) {
@@ -89,8 +175,9 @@ function test_dialog_apply(d) {
       // SXT et NXT ne sont pas strictement reproductibles d'un passage à l'autre
       // (mesuré : écart max 0,008, seuils au 1e-6) : on compare avec tolérance.
       ref = HOO.process(crop.mainView, { show: false });
-      for (var i = 0; i < HOO.MANUAL_THRESHOLDS.length; i++) {
-         var t = HOO.MANUAL_THRESHOLDS[i];
+      var names = HOO.thresholdNames("formulas");
+      for (var i = 0; i < names.length; i++) {
+         var t = names[i];
          assertNear(d.state[t + "_val"], ref.thresholds[t], 1e-4, "seuil " + t + " = HOO.process");
       }
       var a = allSamples(ref.hoo.mainView.image);
@@ -172,7 +259,8 @@ function test_dialog() {
    var d = null;
    try {
       d = new HOODialog();
-      return [test_dialog_controls(d), test_dialog_levels(d), test_dialog_apply(d), test_dialog_preview(d)].join("\n");
+      return [test_dialog_controls(d), test_dialog_levels(d), test_dialog_height(d), test_dialog_apply(d),
+         test_dialog_apply_classic(d), test_dialog_preview(d)].join("\n");
    } finally {
       clearTestSettings(HOO.SETTINGS_PREFIX);
       HOO.SETTINGS_PREFIX = savedPrefix;

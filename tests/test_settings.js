@@ -12,15 +12,19 @@ function test_presetParams() {
    var c = HOO.presetParams("classic");
    assertTrue(c.method === "nbn" && p.method === "formulas", "mode de chaque préréglage");
    assertNear(c.nbnO3Boost, HOO.PRESETS.classic.nbnO3Boost, 0, "Classique : réglage NBN du préréglage");
-   // Chaque réglage du dialogue a une valeur dans un préréglage, dans ses bornes.
-   for (var i = 0; i < HOO.PARAMS.length; i++) {
-      var d = HOO.PARAMS[i];
-      var v = p[d.key];
-      if (d.type === "bool")
-         assertTrue(typeof v === "boolean", "booléen " + d.key);
-      else
-         assertTrue(typeof v === "number" && v >= d.min && v <= d.max, "bornes de " + d.key + " = " + v);
-   }
+   assertTrue(c.noirC_on === false && p.noirC_on === false, "seuil du mode NBN automatique");
+   // Chaque réglage du dialogue a une valeur dans chaque préréglage, dans ses bornes.
+   [p, c].forEach(function (q) {
+      for (var i = 0; i < HOO.PARAMS.length; i++) {
+         var d = HOO.PARAMS[i];
+         var v = q[d.key];
+         if (d.type === "bool")
+            assertTrue(typeof v === "boolean", q.preset + " : booléen " + d.key);
+         else
+            assertTrue(typeof v === "number" && v >= d.min && v <= d.max,
+               q.preset + " : bornes de " + d.key + " = " + v);
+      }
+   });
    return pass("presetParams");
 }
 
@@ -37,6 +41,12 @@ function test_matchPreset() {
    p.noirHa_val = 0.3;   // valeur d'un seuil automatique : sans effet
    p.keepStarless = true; // option de sortie : hors préréglage
    assertTrue(HOO.matchPreset(p) === "orangeV3", "valeurs ignorées");
+   var c = HOO.presetParams("classic");
+   c.nbnO3Boost = 1.2;
+   assertTrue(HOO.matchPreset(c) === "custom" && c.method === "nbn", "réglage NBN bougé → Personnalisé, mode gardé");
+   c = HOO.presetParams("classic");
+   c.noirC_on = true;
+   assertTrue(HOO.matchPreset(c) === "custom", "point noir imposé → Personnalisé");
    return pass("matchPreset");
 }
 
@@ -52,6 +62,12 @@ function test_toProcessParams() {
    p = HOO.toProcessParams(s);
    assertNear(p.noirHa, 0.2, 0, "seuil manuel transmis");
    assertTrue(p.masROI === null, "MAS seul");
+   var c = HOO.presetParams("classic");
+   c.noirC_on = true;
+   c.noirC_val = 0.05;
+   p = HOO.toProcessParams(c);
+   assertNear(p.noirC, 0.05, 0, "point noir du mode NBN transmis");
+   assertTrue(p.method === "nbn" && p.preset === "classic", "mode transmis");
    return pass("toProcessParams");
 }
 
@@ -59,6 +75,7 @@ function clearTestSettings(prefix) {
    var keys = HOO.settingsKeys();
    for (var i = 0; i < keys.length; i++)
       Settings.remove(prefix + keys[i]);
+   Settings.remove(prefix + "settingsVersion");
 }
 
 function test_settingsRoundTrip() {
@@ -86,17 +103,26 @@ function test_settingsRoundTrip() {
    return pass("settings aller-retour");
 }
 
-// Niveau simplifié : 8 réglages numériques marqués simple, plus keepStarless.
-function test_simpleLevel() {
-   var expected = ["gammaHa", "gammaO", "kN", "b", "lhe1Amount", "lhe2Amount", "starsF", "starsSat"];
+// Réglages visibles au niveau simplifié, dans un mode.
+function simpleKeys(method) {
    var num = [], bools = [];
    for (var i = 0; i < HOO.PARAMS.length; i++) {
       var d = HOO.PARAMS[i];
-      if (!d.simple) continue;
+      if (!d.simple || !HOO.paramInMode(d, method)) continue;
       (d.type === "bool" ? bools : num).push(d.key);
    }
-   assertTrue(num.sort().join(",") === expected.sort().join(","), "réglages simplifiés : " + num.join(","));
-   assertTrue(bools.join(",") === "keepStarless", "option simplifiée : " + bools.join(","));
+   return { num: num.sort().join(","), bools: bools.join(",") };
+}
+
+// Niveau simplifié : 8 réglages numériques par mode (spécifications), plus keepStarless.
+function test_simpleLevel() {
+   var f = simpleKeys("formulas"), n = simpleKeys("nbn");
+   var expF = ["gammaHa", "gammaO", "kN", "b", "lhe1Amount", "lhe2Amount", "starsF", "starsSat"];
+   var expN = ["nbnO3Boost", "nbnHaBlend", "nbnBrightness", "kNc", "satC", "lhe1Amount", "lhe2Amount",
+      "starsF", "starsSat"];
+   assertTrue(f.num === expF.sort().join(","), "simplifié, formules : " + f.num);
+   assertTrue(n.num === expN.sort().join(","), "simplifié, NBN : " + n.num);
+   assertTrue(f.bools === "keepStarless" && n.bools === "keepStarless", "option simplifiée : " + f.bools + " / " + n.bools);
    var p = HOO.presetParams("orangeV3");
    assertTrue(p.expert === false, "niveau simplifié par défaut");
    p.expert = true;
@@ -112,7 +138,79 @@ function test_simpleLevel() {
    return pass("niveau simplifié");
 }
 
+// Réglages et seuils selon le mode : en NBN, ni seuils des formules (sauf kNc), ni couleurs
+// des formules, ni canaux Hα/OIII ; les groupes NBN (N) et Couleur (K) n'existent qu'en NBN.
+function test_paramModes() {
+   var byKey = {};
+   for (var i = 0; i < HOO.PARAMS.length; i++) {
+      var d = HOO.PARAMS[i], inF = HOO.paramInMode(d, "formulas"), inN = HOO.paramInMode(d, "nbn");
+      byKey[d.key] = d;
+      assertTrue(inF || inN, "réglage sans mode : " + d.key);
+      if (d.group === "N" || d.group === "K") assertTrue(inN && !inF, "groupe NBN : " + d.key);
+      if (d.group === "B") assertTrue(inF && !inN, "couleurs des formules : " + d.key);
+      if (d.group === "T") assertTrue(inN === (d.key === "kNc") && inF === (d.key !== "kNc"), "seuils : " + d.key);
+      if (d.group === "C" || d.group === "S" || d.group === "O") assertTrue(inF && inN, "commun : " + d.key);
+   }
+   ["masTarget", "masAggressiveness", "masDRC", "masContrastRecovery", "masROIAuto", "roiSize"].forEach(function (k) {
+      assertTrue(HOO.paramInMode(byKey[k], "nbn"), "MAS (étoiles) en NBN : " + k);
+   });
+   ["kLeak", "nxtHa", "nxtO", "nxtOn", "nxtOnDetail", "sigmaSmooth", "sigmaFine"].forEach(function (k) {
+      assertTrue(!HOO.paramInMode(byKey[k], "nbn"), "canal Hα/OIII masqué en NBN : " + k);
+   });
+   ["nbnTarget", "nxtRGB", "nbnBlendMode", "nbnHaBlend", "nbnO3Boost", "nbnShadowpoint", "nbnHighlight",
+      "nbnBrightness", "nbnScnr", "contrastC", "satC", "hueHa", "skyCR", "skyCG", "skyCB", "kNc"].forEach(function (k) {
+      assertTrue(byKey[k] !== undefined, "réglage NBN dans le dialogue : " + k);
+   });
+   assertTrue(HOO.thresholdNames("nbn").join(",") === "noirC", "seuil du mode NBN");
+   assertTrue(HOO.thresholdNames("formulas").join(",") === "noirHa,blancHa,seuilO,ampO,porteO,largeurO",
+      "seuils des formules");
+   return pass("réglages selon le mode");
+}
+
+// Réglages enregistrés avant la version 2 (ancien Classique) : on repart du nouveau Classique,
+// niveau expert gardé ; Orange v3 se relit tel quel ; la version 2 garde un Classique modifié.
+function test_settingsMigration() {
+   var prefix = "HOOComposerTest/";
+   try {
+      var old = HOO.presetParams("classic");
+      old.gH = 0.42;           // valeurs quelconques de l'ancien Classique
+      old.lhe1Amount = 0.9;
+      old.nbnO3Boost = 0.7;
+      old.expert = true;
+      HOO.saveSettings(old, prefix);
+      Settings.remove(prefix + "settingsVersion");   // réglages v1 : pas de numéro
+      var r = HOO.loadSettings(prefix);
+      var ref = HOO.presetParams("classic");
+      ref.expert = true;
+      assertTrue(JSON.stringify(r) === JSON.stringify(ref), "v1 Classique → nouveau Classique, expert gardé");
+      assertTrue(HOO.matchPreset(r) === "classic" && r.method === "nbn", "Classique reconnu après migration");
+
+      var o = HOO.presetParams("orangeV3");
+      o.gH = 0.42;
+      HOO.saveSettings(o, prefix);
+      Settings.remove(prefix + "settingsVersion");
+      r = HOO.loadSettings(prefix);
+      assertNear(r.gH, 0.42, 1e-12, "v1 Orange v3 relu tel quel");
+      assertNear(r.nbnO3Boost, HOO.PRESETS.orangeV3.nbnO3Boost, 0, "réglage absent en v1 : valeur du préréglage");
+
+      var c = HOO.presetParams("classic");
+      c.nbnO3Boost = 1.2;
+      c.noirC_on = true;
+      c.noirC_val = 0.07;
+      HOO.saveSettings(c, prefix);
+      assertTrue(Settings.read(prefix + "settingsVersion", DataType.Int32) === HOO.SETTINGS_VERSION &&
+         HOO.SETTINGS_VERSION === 2, "version 2 écrite");
+      r = HOO.loadSettings(prefix);
+      assertTrue(r.method === "nbn" && r.preset === "classic", "v2 : mode relu");
+      assertNear(r.nbnO3Boost, 1.2, 1e-12, "v2 : réglage NBN relu");
+      assertTrue(r.noirC_on === true && Math.abs(r.noirC_val - 0.07) < 1e-12, "v2 : point noir imposé relu");
+   } finally {
+      clearTestSettings(prefix);
+   }
+   return pass("migration des réglages");
+}
+
 function test_settings() {
    return [test_presetParams(), test_matchPreset(), test_toProcessParams(),
-      test_settingsRoundTrip(), test_simpleLevel()].join("\n");
+      test_settingsRoundTrip(), test_simpleLevel(), test_paramModes(), test_settingsMigration()].join("\n");
 }

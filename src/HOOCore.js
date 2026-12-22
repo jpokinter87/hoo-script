@@ -469,6 +469,24 @@ HOO.DEFAULTS_B = {
    scale: 1
 };
 
+// Réglages du mode NBN (« Classique »). Calibrés le 2026-12-22 sur SH2-142 (aperçu 846 px,
+// mesures de tests/measure_hoo.js) : ciel L 0,069 (RGB 0,045/0,059/0,093), Hα 14,1° s 0,37
+// L 0,39, OIII 213,2° s 0,33 L 0,51, blanc/rouge/bleu 36/33/30 %, contre 0,069 ; 11,6° 0,35
+// 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 % pour la référence. Leviers : nbnO3Boost règle la part
+// rouge/bleu ; nbnHaBlend lie les teintes du Hα et de l'OIII (gardé à la valeur d'AstroWizard),
+// d'où hueHa pour le Hα seul ; contrastC > 0 fait basculer la répartition vers le rouge.
+// Tous les préréglages les portent (inutilisés en mode formules), pour que chaque réglage du
+// dialogue ait une valeur.
+HOO.DEFAULTS_NBN = {
+   nbnTarget: 0.15,                        // médiane visée par l'étirement lié de l'entrée NBN
+   kNc: -2.5, contrastC: 0,                // point noir m_L + kNc·s_L, contraste (0 = aucun)
+   nbnBlendMode: 1,                        // Blend_Mode1 (énumération 0)
+   nbnHaBlend: 0.529, nbnO3Boost: 1.5, nbnShadowpoint: 1,
+   nbnHighlight: 1.584, nbnBrightness: 0.92, nbnScnr: 0,
+   satC: 4, hueHa: -15,                    // saturation (bornée au gamut), rotation du Hα (°)
+   skyCR: 0.005, skyCG: 0.015, skyCB: 0.045 // piédestal du ciel ajouté après NBN (bleu nuit)
+};
+
 // method : "formulas" (composition PixelMath des canaux Hα/OIII, « Orange v3 ») ou
 // "nbn" (NarrowbandNormalization sur le RGB sans étoiles, « Classique »).
 // Coefficients de couleur (voir la spécification, formules « Orange v3 »).
@@ -480,28 +498,13 @@ HOO.PRESETS = {
       gH: 0.56, gA: 0.1, gO: 0.26,
       bH: 0.07, bO: 1, aB: 0.4,  // aB : baisse du bleu de l'OIII là où le Hα est fort
       b: 0.095, skyR: 1, skyG: 0.97, skyB: 0.9
-   }, HOO.DEFAULTS_B)
+   }, HOO.withDefaults(HOO.DEFAULTS_NBN, HOO.DEFAULTS_B))
 };
 
 // Classique : NarrowbandNormalization sur une entrée étirée comme dans la chaîne d'AstroWizard
-// (HOO.nbnInput). Il garde les coefficients d'Orange v3, inutilisés en mode NBN, pour que
-// chaque réglage du dialogue ait une valeur.
-// Calibré le 2026-12-22 sur SH2-142 (aperçu 846 px, mesures de tests/measure_hoo.js) :
-// ciel L 0,069 (RGB 0,045/0,059/0,093), Hα 14,1° s 0,37 L 0,39, OIII 213,2° s 0,33 L 0,51,
-// blanc/rouge/bleu 36/33/30 %, contre 0,069 ; 11,6° 0,35 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 %
-// pour la référence. Leviers : nbnO3Boost règle la part rouge/bleu ; nbnHaBlend lie les
-// teintes du Hα et de l'OIII (gardé à la valeur d'AstroWizard), d'où hueHa pour le Hα seul ;
-// contrastC > 0 fait basculer la répartition vers le rouge.
-HOO.PRESETS.classic = HOO.withDefaults({
-   method: "nbn",
-   nbnTarget: 0.15,                        // médiane visée par l'étirement lié de l'entrée NBN
-   kNc: -2.5, contrastC: 0,                // point noir m_L + kNc·s_L, contraste (0 = aucun)
-   nbnBlendMode: 1,                        // Blend_Mode1 (énumération 0)
-   nbnHaBlend: 0.529, nbnO3Boost: 1.5, nbnShadowpoint: 1,
-   nbnHighlight: 1.584, nbnBrightness: 0.92, nbnScnr: 0,
-   satC: 4, hueHa: -15,                    // saturation (bornée au gamut), rotation du Hα (°)
-   skyCR: 0.005, skyCG: 0.015, skyCB: 0.045 // piédestal du ciel ajouté après NBN (bleu nuit)
-}, HOO.PRESETS.orangeV3);
+// (HOO.nbnInput), réglages HOO.DEFAULTS_NBN. Il garde les coefficients d'Orange v3,
+// inutilisés en mode NBN.
+HOO.PRESETS.classic = HOO.withDefaults({ method: "nbn" }, HOO.PRESETS.orangeV3);
 
 HOO.lhe = function (view, radius, slope, amount) {
    var P = new LocalHistogramEqualization;
@@ -887,48 +890,76 @@ HOO.zoomAt = function (scroll, mouse, k, k2, bSize, view) {
 HOO.PRESET_NAMES = ["orangeV3", "classic"];
 HOO.PRESET_LABELS = { orangeV3: "Orange v3", classic: "Classique", custom: "Personnalisé" };
 
-// Seuils réglables à la main : <nom>_on (case cochée) et <nom>_val (valeur imposée).
-HOO.MANUAL_THRESHOLDS = ["noirHa", "blancHa", "seuilO", "ampO", "porteO", "largeurO"];
+// Seuils réglables à la main, par mode : <nom>_on (case cochée) et <nom>_val (valeur imposée).
+HOO.MANUAL_THRESHOLDS_BY_MODE = {
+   formulas: ["noirHa", "blancHa", "seuilO", "ampO", "porteO", "largeurO"],
+   nbn: ["noirC"]
+};
+HOO.MANUAL_THRESHOLDS = HOO.MANUAL_THRESHOLDS_BY_MODE.formulas.concat(HOO.MANUAL_THRESHOLDS_BY_MODE.nbn);
+
+// Seuils (calculés ou imposés) du mode method.
+HOO.thresholdNames = function (method) {
+   return HOO.MANUAL_THRESHOLDS_BY_MODE[method];
+};
 
 // Réglages affichés par le dialogue. type : "num" (curseur) ou "bool" (case).
 // noPreset : ne compte pas pour reconnaître un préréglage.
 // simple : visible aussi au niveau simplifié (sinon en mode expert seulement).
+// modes : modes de composition où le réglage agit (tous si absent).
 HOO.PARAMS = [
-   { group: "A", key: "kLeak", label: "Fuite du Hα dans l'OIII", min: 0, max: 1, prec: 3 },
+   { group: "A", key: "kLeak", label: "Fuite du Hα dans l'OIII", min: 0, max: 1, prec: 3, modes: ["formulas"] },
    { group: "A", key: "masTarget", label: "MAS : fond visé", min: 0.02, max: 0.4, prec: 3 },
    { group: "A", key: "masAggressiveness", label: "MAS : agressivité", min: 0, max: 1, prec: 2 },
    { group: "A", key: "masDRC", label: "MAS : compression", min: 0, max: 1, prec: 2 },
    { group: "A", key: "masContrastRecovery", label: "MAS : récupération du contraste", min: 0, max: 2, prec: 2 },
    { group: "A", key: "masROIAuto", label: "Région de fond automatique", type: "bool" },
    { group: "A", key: "roiSize", label: "Côté de la région de fond (px)", min: 50, max: 1000, prec: 0 },
-   { group: "A", key: "nxtHa", label: "NXT sur le Hα", min: 0, max: 1, prec: 2 },
-   { group: "A", key: "nxtO", label: "NXT sur l'OIII lissé", min: 0, max: 1, prec: 2 },
-   { group: "A", key: "nxtOn", label: "NXT sur l'OIII fin", min: 0, max: 1, prec: 2 },
-   { group: "A", key: "nxtOnDetail", label: "NXT OIII fin : détail", min: 0, max: 1, prec: 2 },
-   { group: "A", key: "sigmaSmooth", label: "Flou de l'OIII lissé (σ px)", min: 0, max: 50, prec: 1 },
-   { group: "A", key: "sigmaFine", label: "Flou de l'OIII fin (σ px)", min: 0, max: 10, prec: 2 },
+   { group: "A", key: "nxtHa", label: "NXT sur le Hα", min: 0, max: 1, prec: 2, modes: ["formulas"] },
+   { group: "A", key: "nxtO", label: "NXT sur l'OIII lissé", min: 0, max: 1, prec: 2, modes: ["formulas"] },
+   { group: "A", key: "nxtOn", label: "NXT sur l'OIII fin", min: 0, max: 1, prec: 2, modes: ["formulas"] },
+   { group: "A", key: "nxtOnDetail", label: "NXT OIII fin : détail", min: 0, max: 1, prec: 2, modes: ["formulas"] },
+   { group: "A", key: "sigmaSmooth", label: "Flou de l'OIII lissé (σ px)", min: 0, max: 50, prec: 1, modes: ["formulas"] },
+   { group: "A", key: "sigmaFine", label: "Flou de l'OIII fin (σ px)", min: 0, max: 10, prec: 2, modes: ["formulas"] },
 
-   { group: "T", key: "kN", label: "Point noir Hα (kN)", min: -3, max: 5, prec: 2, simple: true },
-   { group: "T", key: "pW", label: "Point blanc Hα : centile", min: 90, max: 100, prec: 3 },
-   { group: "T", key: "fW", label: "Point blanc Hα : marge (fW)", min: 0.5, max: 2, prec: 2 },
-   { group: "T", key: "kO", label: "Seuil de l'OIII fin (kO)", min: -3, max: 10, prec: 2 },
-   { group: "T", key: "kA", label: "Rampe de l'OIII fin (kA)", min: 0.5, max: 20, prec: 2 },
-   { group: "T", key: "kG", label: "Porte de l'OIII lissé (kG)", min: -3, max: 10, prec: 2 },
-   { group: "T", key: "wG", label: "Largeur de la porte (wG)", min: 0.1, max: 10, prec: 2 },
+   { group: "T", key: "kN", label: "Point noir Hα (kN)", min: -3, max: 5, prec: 2, simple: true, modes: ["formulas"] },
+   { group: "T", key: "kNc", label: "Point noir (kNc)", min: -5, max: 5, prec: 2, simple: true, modes: ["nbn"] },
+   { group: "T", key: "pW", label: "Point blanc Hα : centile", min: 90, max: 100, prec: 3, modes: ["formulas"] },
+   { group: "T", key: "fW", label: "Point blanc Hα : marge (fW)", min: 0.5, max: 2, prec: 2, modes: ["formulas"] },
+   { group: "T", key: "kO", label: "Seuil de l'OIII fin (kO)", min: -3, max: 10, prec: 2, modes: ["formulas"] },
+   { group: "T", key: "kA", label: "Rampe de l'OIII fin (kA)", min: 0.5, max: 20, prec: 2, modes: ["formulas"] },
+   { group: "T", key: "kG", label: "Porte de l'OIII lissé (kG)", min: -3, max: 10, prec: 2, modes: ["formulas"] },
+   { group: "T", key: "wG", label: "Largeur de la porte (wG)", min: 0.1, max: 10, prec: 2, modes: ["formulas"] },
 
-   { group: "B", key: "gammaHa", label: "Courbe du Hα (γ)", min: 0.01, max: 0.99, prec: 3, simple: true },
-   { group: "B", key: "gammaO", label: "Courbe de l'OIII (γ)", min: 0.01, max: 0.99, prec: 3, simple: true },
-   { group: "B", key: "aR", label: "R : baisse sous l'OIII (aR)", min: 0, max: 1, prec: 3 },
-   { group: "B", key: "gH", label: "V : part du Hα (gH)", min: 0, max: 2, prec: 3 },
-   { group: "B", key: "gA", label: "V : baisse sous l'OIII (gA)", min: 0, max: 1, prec: 3 },
-   { group: "B", key: "gO", label: "V : part de l'OIII (gO)", min: 0, max: 2, prec: 3 },
-   { group: "B", key: "bH", label: "B : part du Hα (bH)", min: 0, max: 2, prec: 3 },
-   { group: "B", key: "bO", label: "B : part de l'OIII (bO)", min: 0, max: 2, prec: 3 },
-   { group: "B", key: "aB", label: "B : baisse sous le Hα fort (aB)", min: 0, max: 1, prec: 3 },
-   { group: "B", key: "b", label: "Piédestal du ciel (b)", min: 0, max: 0.3, prec: 3, simple: true },
-   { group: "B", key: "skyR", label: "Ciel : R", min: 0, max: 1.5, prec: 2 },
-   { group: "B", key: "skyG", label: "Ciel : V", min: 0, max: 1.5, prec: 2 },
-   { group: "B", key: "skyB", label: "Ciel : B", min: 0, max: 1.5, prec: 2 },
+   { group: "B", key: "gammaHa", label: "Courbe du Hα (γ)", min: 0.01, max: 0.99, prec: 3, simple: true, modes: ["formulas"] },
+   { group: "B", key: "gammaO", label: "Courbe de l'OIII (γ)", min: 0.01, max: 0.99, prec: 3, simple: true, modes: ["formulas"] },
+   { group: "B", key: "aR", label: "R : baisse sous l'OIII (aR)", min: 0, max: 1, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "gH", label: "V : part du Hα (gH)", min: 0, max: 2, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "gA", label: "V : baisse sous l'OIII (gA)", min: 0, max: 1, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "gO", label: "V : part de l'OIII (gO)", min: 0, max: 2, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "bH", label: "B : part du Hα (bH)", min: 0, max: 2, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "bO", label: "B : part de l'OIII (bO)", min: 0, max: 2, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "aB", label: "B : baisse sous le Hα fort (aB)", min: 0, max: 1, prec: 3, modes: ["formulas"] },
+   { group: "B", key: "b", label: "Piédestal du ciel (b)", min: 0, max: 0.3, prec: 3, simple: true, modes: ["formulas"] },
+   { group: "B", key: "skyR", label: "Ciel : R", min: 0, max: 1.5, prec: 2, modes: ["formulas"] },
+   { group: "B", key: "skyG", label: "Ciel : V", min: 0, max: 1.5, prec: 2, modes: ["formulas"] },
+   { group: "B", key: "skyB", label: "Ciel : B", min: 0, max: 1.5, prec: 2, modes: ["formulas"] },
+
+   { group: "N", key: "nbnTarget", label: "Entrée : médiane visée", min: 0.05, max: 0.4, prec: 3, modes: ["nbn"] },
+   { group: "N", key: "nxtRGB", label: "Entrée : NXT", min: 0, max: 1, prec: 2, modes: ["nbn"] },
+   { group: "N", key: "nbnBlendMode", label: "Mode de mélange (1 à 3)", min: 1, max: 3, prec: 0, modes: ["nbn"] },
+   { group: "N", key: "nbnHaBlend", label: "Mélange du Hα", min: 0, max: 1, prec: 3, simple: true, modes: ["nbn"] },
+   { group: "N", key: "nbnO3Boost", label: "Renfort de l'OIII", min: 0.5, max: 2, prec: 3, simple: true, modes: ["nbn"] },
+   { group: "N", key: "nbnShadowpoint", label: "Point d'ombre", min: 0, max: 1, prec: 3, modes: ["nbn"] },
+   { group: "N", key: "nbnHighlight", label: "Réduction des hautes lumières", min: 0.5, max: 2, prec: 3, modes: ["nbn"] },
+   { group: "N", key: "nbnBrightness", label: "Luminosité", min: 0.5, max: 2, prec: 3, simple: true, modes: ["nbn"] },
+   { group: "N", key: "nbnScnr", label: "SCNR", min: 0, max: 1, prec: 2, modes: ["nbn"] },
+
+   { group: "K", key: "contrastC", label: "Contraste (0 = aucun)", min: -1, max: 1, prec: 2, modes: ["nbn"] },
+   { group: "K", key: "satC", label: "Saturation", min: 0, max: 8, prec: 2, simple: true, modes: ["nbn"] },
+   { group: "K", key: "hueHa", label: "Teinte du Hα (°)", min: -60, max: 60, prec: 1, modes: ["nbn"] },
+   { group: "K", key: "skyCR", label: "Ciel : R", min: 0, max: 0.2, prec: 3, modes: ["nbn"] },
+   { group: "K", key: "skyCG", label: "Ciel : V", min: 0, max: 0.2, prec: 3, modes: ["nbn"] },
+   { group: "K", key: "skyCB", label: "Ciel : B", min: 0, max: 0.2, prec: 3, modes: ["nbn"] },
 
    { group: "C", key: "lhe1", label: "Passe LHE 1", type: "bool" },
    { group: "C", key: "lhe1Radius", label: "LHE 1 : rayon (px)", min: 16, max: 512, prec: 0 },
@@ -944,6 +975,11 @@ HOO.PARAMS = [
 
    { group: "O", key: "keepStarless", label: "Garder aussi la vue sans étoiles", type: "bool", noPreset: true, simple: true }
 ];
+
+// Le réglage d (entrée de HOO.PARAMS) agit-il dans le mode method ?
+HOO.paramInMode = function (d, method) {
+   return !d.modes || d.modes.indexOf(method) >= 0;
+};
 
 // Réglages complets d'un préréglage, à plat : étages A et B, sortie, seuils automatiques.
 HOO.presetParams = function (name) {
@@ -995,6 +1031,9 @@ HOO.toProcessParams = function (s) {
 };
 
 HOO.SETTINGS_PREFIX = "HOOComposer/";
+// Version des réglages mémorisés : 2 depuis le Classique refait avec NBN. Une version
+// absente ou plus ancienne avec le Classique mémorisé repart du nouveau Classique.
+HOO.SETTINGS_VERSION = 2;
 
 // Clés mémorisées, sans préfixe.
 HOO.settingsKeys = function () {
@@ -1015,14 +1054,23 @@ HOO.saveSettings = function (s, prefix) {
    var keys = HOO.settingsKeys();
    for (var i = 0; i < keys.length; i++)
       Settings.write(prefix + keys[i], HOO.settingType(s, keys[i]), s[keys[i]]);
+   Settings.write(prefix + "settingsVersion", DataType.Int32, HOO.SETTINGS_VERSION);
 };
 
 // Réglages mémorisés ; une valeur absente prend celle du préréglage mémorisé (Orange v3 sinon).
+// Réglages v1 du Classique : nouveau Classique, seul le niveau expert est gardé.
 HOO.loadSettings = function (prefix) {
    prefix = prefix || HOO.SETTINGS_PREFIX;
    var name = Settings.read(prefix + "preset", DataType.UCString);
    if (!Settings.lastReadOK || !HOO.PRESETS[name]) name = "orangeV3";
    var s = HOO.presetParams(name);
+   var version = Settings.read(prefix + "settingsVersion", DataType.Int32);
+   if (!Settings.lastReadOK) version = 1;
+   if (version < 2 && name === "classic") {   // ancien Classique : ses valeurs n'ont plus cours
+      var expert = Settings.read(prefix + "expert", DataType.Boolean);
+      if (Settings.lastReadOK) s.expert = expert;
+      return s;
+   }
    var keys = HOO.settingsKeys();
    for (var i = 1; i < keys.length; i++) {
       var v = Settings.read(prefix + keys[i], HOO.settingType(s, keys[i]));

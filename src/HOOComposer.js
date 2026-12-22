@@ -17,14 +17,17 @@ CoreApplication.ensureMinimumVersion(1, 9, 4);
 var THRESHOLD_LABELS = {
    noirHa: "Point noir Hα", blancHa: "Point blanc Hα",
    seuilO: "Seuil de l'OIII fin", ampO: "Rampe de l'OIII fin",
-   porteO: "Porte de l'OIII lissé", largeurO: "Largeur de la porte"
+   porteO: "Porte de l'OIII lissé", largeurO: "Largeur de la porte",
+   noirC: "Point noir (luminance)"
 };
 
 // Groupes repliables, dans l'ordre ; expanded : ouvert à l'ouverture du dialogue.
 var GROUPS = [
    { id: "A", title: "Canaux (étage A)", expanded: false },
    { id: "T", title: "Seuils", expanded: false },
+   { id: "N", title: "NarrowbandNormalization", expanded: true },
    { id: "B", title: "Couleurs (étage B)", expanded: true },
+   { id: "K", title: "Couleur", expanded: true },
    { id: "C", title: "Contraste local", expanded: false },
    { id: "S", title: "Étoiles", expanded: true },
    { id: "O", title: "Sortie", expanded: true }
@@ -36,7 +39,8 @@ class HOODialog extends Dialog {
       this.state = HOO.loadSettings();
       this.updating = false;    // vrai pendant une mise à jour des contrôles par le code
       this.controls = {};       // clé de réglage → contrôle
-      this.rows = {};           // clé de réglage → ligne à masquer au niveau simplifié
+      this.rows = {};           // clé de réglage → ligne à masquer (niveau simplifié, autre mode)
+      this.thresholdRows = {};  // seuil → ligne à masquer dans un autre mode
       this.groupBars = {};      // groupe → SectionBar
       this.groupSections = {};  // groupe → contenu repliable
       this.groupExpanded = {};  // groupe → ouvert (suivi ici : masqué, il ne se mesure plus)
@@ -156,7 +160,7 @@ class HOODialog extends Dialog {
          bar.onToggleSection = (bar, toggleBegin) => {
             if (toggleBegin) return;
             this.groupExpanded[bar.groupId] = bar.isExpanded();
-            this.adjustToContents();
+            this.fitToContents();
          };
          if (!group.expanded) section.hide();
          this.groupBars[group.id] = bar;
@@ -330,10 +334,11 @@ class HOODialog extends Dialog {
 
    // Seuil imposé : case « imposer » et valeur (sinon : valeur calculée au dernier « Appliquer »).
    addThreshold(parent, sizer, t) {
-      var check = new CheckBox(parent);
+      var row = new Control(parent);
+      var check = new CheckBox(row);
       check.toolTip = "Cochée : la valeur est imposée. Sinon elle est calculée depuis le fond " +
          "(la valeur affichée est celle du dernier « Appliquer »).";
-      var num = this.newNumeric(parent, THRESHOLD_LABELS[t], 0, 1, 4,
+      var num = this.newNumeric(row, THRESHOLD_LABELS[t], 0, 1, 4,
          this.labelWidth - parent.font.width("MM"));
       check.onCheck = (checked) => {
          if (this.updating) return;
@@ -345,11 +350,12 @@ class HOODialog extends Dialog {
          if (this.updating) return;
          this.state[t + "_val"] = value;
       };
-      var row = new HorizontalSizer;
-      row.spacing = 4;
-      row.add(check);
-      row.add(num, 100);
+      row.sizer = new HorizontalSizer;
+      row.sizer.spacing = 4;
+      row.sizer.add(check);
+      row.sizer.add(num, 100);
       sizer.add(row);
+      this.thresholdRows[t] = row;
       this.controls[t + "_on"] = check;
       this.controls[t + "_val"] = num;
    }
@@ -384,19 +390,30 @@ class HOODialog extends Dialog {
    }
 
    // Montre ou masque les lignes selon le niveau ; les valeurs ne changent pas.
+   // Lignes visibles selon le niveau (expert ou simplifié) et le mode du préréglage.
    applyLevel() {
-      var expert = this.state.expert, shown = {};
+      var expert = this.state.expert, method = this.state.method, shown = {};
       for (var i = 0; i < HOO.PARAMS.length; i++) {
-         var d = HOO.PARAMS[i], on = expert || !!d.simple;
+         var d = HOO.PARAMS[i], on = (expert || !!d.simple) && HOO.paramInMode(d, method);
          this.rows[d.key].visible = on;
          if (on) shown[d.group] = true;
       }
+      var mine = HOO.thresholdNames(method);
+      for (var t in this.thresholdRows)
+         this.thresholdRows[t].visible = mine.indexOf(t) >= 0;
       this.thresholdBlock.visible = expert;
       for (var g = 0; g < GROUPS.length; g++) {
          var id = GROUPS[g].id;
          this.groupBars[id].visible = !!shown[id];
          this.groupSections[id].visible = !!shown[id] && this.groupExpanded[id];
       }
+      this.fitToContents();
+   }
+
+   // adjustToContents() fixe la taille minimale à la taille atteinte : sans setVariableSize(),
+   // le dialogue grandirait mais ne rétrécirait plus quand des lignes disparaissent.
+   fitToContents() {
+      this.setVariableSize();
       this.adjustToContents();
    }
 
@@ -525,9 +542,9 @@ class HOODialog extends Dialog {
       this.enabled = false;
       try {
          var r = HOO.process(this.targetView, HOO.toProcessParams(this.state));
-         var t = r.thresholds, txt = [];
-         for (var i = 0; i < HOO.MANUAL_THRESHOLDS.length; i++) {
-            var name = HOO.MANUAL_THRESHOLDS[i];
+         var t = r.thresholds, txt = [], names = HOO.thresholdNames(this.state.method);
+         for (var i = 0; i < names.length; i++) {
+            var name = names[i];
             txt.push(name + " " + t[name].toFixed(4));
             // Seuil non imposé : on affiche la valeur calculée, prête à être imposée.
             if (!this.state[name + "_on"])
