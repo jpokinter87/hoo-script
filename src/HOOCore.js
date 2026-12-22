@@ -628,6 +628,46 @@ HOO.disposePreview = function (cache) {
    cache.key = null;
 };
 
+// Zoom de l'affichage de l'aperçu (sur la copie réduite ; aucun calcul d'image).
+// Niveau 0 : ajusté à la vue ; les autres, facteurs fixes. Calculs par axe, en pixels écran.
+HOO.ZOOM_LEVELS = [0, 0.25, 0.5, 1, 2, 4];
+HOO.ZOOM_LABELS = ["Ajusté", "1:4", "1:2", "1:1", "2:1", "4:1"];
+
+// Facteur d'affichage d'un bitmap bw × bh dans une vue vw × vh.
+HOO.zoomFactor = function (level, bw, bh, vw, vh) {
+   return level === 0 ? Math.min(vw / bw, vh / bh) : HOO.ZOOM_LEVELS[level];
+};
+
+// Niveau fixe suivant (dir > 0, plus grand) ou précédent ; depuis « Ajusté » (facteur fitK),
+// le premier niveau fixe au-delà de fitK dans le sens demandé, borné aux niveaux existants.
+HOO.zoomStep = function (level, dir, fitK) {
+   var last = HOO.ZOOM_LEVELS.length - 1;
+   if (level !== 0) return Math.max(1, Math.min(last, level + (dir > 0 ? 1 : -1)));
+   if (dir > 0) {
+      for (var i = 1; i <= last; i++) if (HOO.ZOOM_LEVELS[i] > fitK) return i;
+      return last;
+   }
+   for (var j = last; j >= 1; j--) if (HOO.ZOOM_LEVELS[j] < fitK) return j;
+   return 1;
+};
+
+// Défilement borné à [0, size − view] (0 si l'image tient dans la vue).
+HOO.clampScroll = function (pos, size, view) {
+   return Math.max(0, Math.min(Math.round(pos), Math.max(0, size - view)));
+};
+
+// Position écran du bord de l'image : centrée si elle tient dans la vue, sinon décalée.
+HOO.zoomOrigin = function (scroll, size, view) {
+   return size <= view ? Math.floor((view - size) / 2) : -scroll;
+};
+
+// Nouveau défilement quand le facteur passe de k à k2, le point sous la souris (mouse)
+// restant fixe autant que les bornes le permettent. bSize : taille du bitmap.
+HOO.zoomAt = function (scroll, mouse, k, k2, bSize, view) {
+   var u = (mouse - HOO.zoomOrigin(scroll, Math.round(bSize * k), view)) / k;
+   return HOO.clampScroll(u * k2 - mouse, Math.round(bSize * k2), view);
+};
+
 // ---------------------------------------------------------------------------
 // Modèle de réglages du dialogue (testable sans interface)
 // ---------------------------------------------------------------------------
@@ -641,6 +681,7 @@ HOO.MANUAL_THRESHOLDS = ["noirHa", "blancHa", "seuilO", "ampO", "porteO", "large
 
 // Réglages affichés par le dialogue. type : "num" (curseur) ou "bool" (case).
 // noPreset : ne compte pas pour reconnaître un préréglage.
+// simple : visible aussi au niveau simplifié (sinon en mode expert seulement).
 HOO.PARAMS = [
    { group: "A", key: "kLeak", label: "Fuite du Hα dans l'OIII", min: 0, max: 1, prec: 3 },
    { group: "A", key: "masTarget", label: "MAS : fond visé", min: 0.02, max: 0.4, prec: 3 },
@@ -656,7 +697,7 @@ HOO.PARAMS = [
    { group: "A", key: "sigmaSmooth", label: "Flou de l'OIII lissé (σ px)", min: 0, max: 50, prec: 1 },
    { group: "A", key: "sigmaFine", label: "Flou de l'OIII fin (σ px)", min: 0, max: 10, prec: 2 },
 
-   { group: "T", key: "kN", label: "Point noir Hα (kN)", min: -3, max: 5, prec: 2 },
+   { group: "T", key: "kN", label: "Point noir Hα (kN)", min: -3, max: 5, prec: 2, simple: true },
    { group: "T", key: "pW", label: "Point blanc Hα : centile", min: 90, max: 100, prec: 3 },
    { group: "T", key: "fW", label: "Point blanc Hα : marge (fW)", min: 0.5, max: 2, prec: 2 },
    { group: "T", key: "kO", label: "Seuil de l'OIII fin (kO)", min: -3, max: 10, prec: 2 },
@@ -664,8 +705,8 @@ HOO.PARAMS = [
    { group: "T", key: "kG", label: "Porte de l'OIII lissé (kG)", min: -3, max: 10, prec: 2 },
    { group: "T", key: "wG", label: "Largeur de la porte (wG)", min: 0.1, max: 10, prec: 2 },
 
-   { group: "B", key: "gammaHa", label: "Courbe du Hα (γ)", min: 0.01, max: 0.99, prec: 3 },
-   { group: "B", key: "gammaO", label: "Courbe de l'OIII (γ)", min: 0.01, max: 0.99, prec: 3 },
+   { group: "B", key: "gammaHa", label: "Courbe du Hα (γ)", min: 0.01, max: 0.99, prec: 3, simple: true },
+   { group: "B", key: "gammaO", label: "Courbe de l'OIII (γ)", min: 0.01, max: 0.99, prec: 3, simple: true },
    { group: "B", key: "aR", label: "R : baisse sous l'OIII (aR)", min: 0, max: 1, prec: 3 },
    { group: "B", key: "gH", label: "V : part du Hα (gH)", min: 0, max: 2, prec: 3 },
    { group: "B", key: "gA", label: "V : baisse sous l'OIII (gA)", min: 0, max: 1, prec: 3 },
@@ -673,7 +714,7 @@ HOO.PARAMS = [
    { group: "B", key: "bH", label: "B : part du Hα (bH)", min: 0, max: 2, prec: 3 },
    { group: "B", key: "bO", label: "B : part de l'OIII (bO)", min: 0, max: 2, prec: 3 },
    { group: "B", key: "aB", label: "B : baisse sous le Hα fort (aB)", min: 0, max: 1, prec: 3 },
-   { group: "B", key: "b", label: "Piédestal du ciel (b)", min: 0, max: 0.3, prec: 3 },
+   { group: "B", key: "b", label: "Piédestal du ciel (b)", min: 0, max: 0.3, prec: 3, simple: true },
    { group: "B", key: "skyR", label: "Ciel : R", min: 0, max: 1.5, prec: 2 },
    { group: "B", key: "skyG", label: "Ciel : V", min: 0, max: 1.5, prec: 2 },
    { group: "B", key: "skyB", label: "Ciel : B", min: 0, max: 1.5, prec: 2 },
@@ -681,16 +722,16 @@ HOO.PARAMS = [
    { group: "C", key: "lhe1", label: "Passe LHE 1", type: "bool" },
    { group: "C", key: "lhe1Radius", label: "LHE 1 : rayon (px)", min: 16, max: 512, prec: 0 },
    { group: "C", key: "lhe1Slope", label: "LHE 1 : pente", min: 1, max: 5, prec: 2 },
-   { group: "C", key: "lhe1Amount", label: "LHE 1 : quantité", min: 0, max: 1, prec: 2 },
+   { group: "C", key: "lhe1Amount", label: "LHE 1 : quantité", min: 0, max: 1, prec: 2, simple: true },
    { group: "C", key: "lhe2", label: "Passe LHE 2", type: "bool" },
    { group: "C", key: "lhe2Radius", label: "LHE 2 : rayon (px)", min: 16, max: 512, prec: 0 },
    { group: "C", key: "lhe2Slope", label: "LHE 2 : pente", min: 1, max: 5, prec: 2 },
-   { group: "C", key: "lhe2Amount", label: "LHE 2 : quantité", min: 0, max: 1, prec: 2 },
+   { group: "C", key: "lhe2Amount", label: "LHE 2 : quantité", min: 0, max: 1, prec: 2, simple: true },
 
-   { group: "S", key: "starsSat", label: "Saturation des étoiles", min: 0, max: 1.5, prec: 2 },
-   { group: "S", key: "starsF", label: "Intensité des étoiles", min: 0.5, max: 1, prec: 2 },
+   { group: "S", key: "starsSat", label: "Saturation des étoiles", min: 0, max: 1.5, prec: 2, simple: true },
+   { group: "S", key: "starsF", label: "Intensité des étoiles", min: 0.5, max: 1, prec: 2, simple: true },
 
-   { group: "O", key: "keepStarless", label: "Garder aussi la vue sans étoiles", type: "bool", noPreset: true }
+   { group: "O", key: "keepStarless", label: "Garder aussi la vue sans étoiles", type: "bool", noPreset: true, simple: true }
 ];
 
 // Réglages complets d'un préréglage, à plat : étages A et B, sortie, seuils automatiques.
@@ -702,6 +743,7 @@ HOO.presetParams = function (name) {
    delete p.masROI;
    p.masROIAuto = true;
    p.preset = name;
+   p.expert = false;      // niveau de réglages du dialogue, hors préréglage
    for (var i = 0; i < HOO.MANUAL_THRESHOLDS.length; i++) {
       p[HOO.MANUAL_THRESHOLDS[i] + "_on"] = false;
       p[HOO.MANUAL_THRESHOLDS[i] + "_val"] = 0;
@@ -731,6 +773,7 @@ HOO.toProcessParams = function (s) {
    var p = HOO.withDefaults(s, {});
    p.masROI = s.masROIAuto ? "auto" : null;
    delete p.masROIAuto;
+   delete p.expert;
    for (var i = 0; i < HOO.MANUAL_THRESHOLDS.length; i++) {
       var t = HOO.MANUAL_THRESHOLDS[i];
       if (s[t + "_on"]) p[t] = s[t + "_val"];
@@ -744,7 +787,7 @@ HOO.SETTINGS_PREFIX = "HOOComposer/";
 
 // Clés mémorisées, sans préfixe.
 HOO.settingsKeys = function () {
-   var keys = ["preset"];
+   var keys = ["preset", "expert"];
    for (var i = 0; i < HOO.PARAMS.length; i++) keys.push(HOO.PARAMS[i].key);
    for (var j = 0; j < HOO.MANUAL_THRESHOLDS.length; j++)
       keys.push(HOO.MANUAL_THRESHOLDS[j] + "_on", HOO.MANUAL_THRESHOLDS[j] + "_val");

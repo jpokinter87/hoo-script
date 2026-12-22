@@ -85,7 +85,33 @@ function test_settingsRoundTrip() {
    return pass("settings aller-retour");
 }
 
+// Niveau simplifié : 8 réglages numériques marqués simple, plus keepStarless.
+function test_simpleLevel() {
+   var expected = ["gammaHa", "gammaO", "kN", "b", "lhe1Amount", "lhe2Amount", "starsF", "starsSat"];
+   var num = [], bools = [];
+   for (var i = 0; i < HOO.PARAMS.length; i++) {
+      var d = HOO.PARAMS[i];
+      if (!d.simple) continue;
+      (d.type === "bool" ? bools : num).push(d.key);
+   }
+   assertTrue(num.sort().join(",") === expected.sort().join(","), "réglages simplifiés : " + num.join(","));
+   assertTrue(bools.join(",") === "keepStarless", "option simplifiée : " + bools.join(","));
+   var p = HOO.presetParams("orangeV3");
+   assertTrue(p.expert === false, "niveau simplifié par défaut");
+   p.expert = true;
+   assertTrue(HOO.matchPreset(p) === "orangeV3", "expert ignoré par matchPreset");
+   assertTrue(!("expert" in HOO.toProcessParams(p)), "expert absent des paramètres du calcul");
+   var prefix = "HOOComposerTest/";
+   try {
+      HOO.saveSettings(p, prefix);
+      assertTrue(HOO.loadSettings(prefix).expert === true, "expert mémorisé");
+   } finally {
+      clearTestSettings(prefix);
+   }
+   return pass("niveau simplifié");
+}
+
 function test_settings() {
    return [test_presetParams(), test_matchPreset(), test_toProcessParams(),
-      test_settingsRoundTrip()].join("\n");
+      test_settingsRoundTrip(), test_simpleLevel()].join("\n");
 }

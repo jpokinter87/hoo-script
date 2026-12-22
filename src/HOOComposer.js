@@ -36,10 +36,15 @@ class HOODialog extends Dialog {
       this.state = HOO.loadSettings();
       this.updating = false;    // vrai pendant une mise à jour des contrôles par le code
       this.controls = {};       // clé de réglage → contrôle
+      this.rows = {};           // clé de réglage → ligne à masquer au niveau simplifié
+      this.groupBars = {};      // groupe → SectionBar
+      this.groupSections = {};  // groupe → contenu repliable
+      this.groupExpanded = {};  // groupe → ouvert (suivi ici : masqué, il ne se mesure plus)
       this.targetView = null;
       this.previewCache = {};   // étage A de l'aperçu (HOO.previewUpdate)
       this.previewBitmap = null;
-      this.previewFit = true;   // ajusté à la fenêtre, sinon 1:1
+      this.zoomLevel = 0;       // indice dans HOO.ZOOM_LEVELS (0 : ajusté à la vue)
+      this.drag = null;         // glisser en cours : souris et défilement au départ
 
       this.labelWidth = 0;
       for (var i = 0; i < HOO.PARAMS.length; i++)
@@ -87,10 +92,22 @@ class HOODialog extends Dialog {
       presetLabel.textAlignment = TextAlignment.Right | TextAlignment.VertCenter;
       presetLabel.minWidth = viewLabel.minWidth;
 
+      this.expertCheck = new CheckBox(this);
+      this.expertCheck.text = "Mode expert";
+      this.expertCheck.toolTip = "Montre tous les réglages. Décochée : les principaux seulement ; " +
+         "les autres gardent leur valeur.";
+      this.expertCheck.onCheck = (checked) => {
+         if (this.updating) return;
+         this.state.expert = checked;
+         this.applyLevel();
+      };
+
       var presetSizer = new HorizontalSizer;
       presetSizer.spacing = 4;
       presetSizer.add(presetLabel);
       presetSizer.add(this.presetCombo, 100);
+      presetSizer.addSpacing(8);
+      presetSizer.add(this.expertCheck);
 
       // --- Outils détectés --------------------------------------------------
       this.toolsLabel = new Label(this);
@@ -113,25 +130,38 @@ class HOODialog extends Dialog {
          for (var k = 0; k < HOO.PARAMS.length; k++) {
             var d = HOO.PARAMS[k];
             if (d.group !== group.id) continue;
-            this.controls[d.key] = d.type === "bool" ?
-               this.addCheck(section, ss, d.key, d.label) :
+            if (d.type === "bool")
+               this.addCheck(section, ss, d.key, d.label);
+            else
                this.addNumeric(section, ss, d.key, d.label, d.min, d.max, d.prec);
          }
          if (group.id === "T") {
-            var note = new Label(section);
+            // Seuils imposés : visibles en mode expert seulement.
+            this.thresholdBlock = new Control(section);
+            var ts = new VerticalSizer;
+            ts.spacing = 4;
+            var note = new Label(this.thresholdBlock);
             note.text = "Seuils imposés (cases cochées ; sinon calculés depuis le fond) :";
-            ss.addSpacing(6);
-            ss.add(note);
+            ts.addSpacing(6);
+            ts.add(note);
             for (var m = 0; m < HOO.MANUAL_THRESHOLDS.length; m++)
-               this.addThreshold(section, ss, HOO.MANUAL_THRESHOLDS[m]);
+               this.addThreshold(this.thresholdBlock, ts, HOO.MANUAL_THRESHOLDS[m]);
+            this.thresholdBlock.sizer = ts;
+            ss.add(this.thresholdBlock);
          }
          section.sizer = ss;
          var bar = new SectionBar(this, group.title);
          bar.setSection(section);
+         bar.groupId = group.id;
          bar.onToggleSection = (bar, toggleBegin) => {
-            if (!toggleBegin) this.adjustToContents();
+            if (toggleBegin) return;
+            this.groupExpanded[bar.groupId] = bar.isExpanded();
+            this.adjustToContents();
          };
          if (!group.expanded) section.hide();
+         this.groupBars[group.id] = bar;
+         this.groupSections[group.id] = section;
+         this.groupExpanded[group.id] = group.expanded;
          this.sections.push(bar, section);
       }
 
@@ -150,13 +180,14 @@ class HOODialog extends Dialog {
       this.previewButton.enabled = HOO.hasSXT();
       this.previewButton.onClick = () => this.preview();
 
-      this.fitCheck = new CheckBox(this);
-      this.fitCheck.text = "Ajuster à la fenêtre";
-      this.fitCheck.toolTip = "Décochée : affichage 1:1 de la copie réduite, avec défilement.";
-      this.fitCheck.checked = this.previewFit;
-      this.fitCheck.onCheck = (checked) => {
-         this.previewFit = checked;
-         this.updatePreviewView();
+      this.zoomCombo = new ComboBox(this);
+      for (var z = 0; z < HOO.ZOOM_LABELS.length; z++)
+         this.zoomCombo.addItem(HOO.ZOOM_LABELS[z]);
+      this.zoomCombo.toolTip = "Zoom de l'aperçu (copie réduite ; au-delà de 1:1, pixels agrandis). " +
+         "Aussi à la molette, sur le point visé ; bouton gauche maintenu pour déplacer l'image.";
+      this.zoomCombo.onItemSelected = (index) => {
+         var vp = this.previewBox.viewport;
+         this.setZoom(index, vp.width / 2, vp.height / 2);
       };
 
       this.previewInfo = new Label(this);
@@ -170,11 +201,30 @@ class HOODialog extends Dialog {
       this.previewBox.viewport.onResize = () => this.updatePreviewView();
       this.previewBox.onHorizontalScrollPosUpdated = () => this.previewBox.viewport.update();
       this.previewBox.onVerticalScrollPosUpdated = () => this.previewBox.viewport.update();
+      var vpw = this.previewBox.viewport;
+      vpw.onMouseWheel = (x, y, dy) => {
+         if (!this.previewBitmap || dy === 0) return;
+         this.setZoom(HOO.zoomStep(this.zoomLevel, dy, this.fitFactor()), x, y);
+      };
+      vpw.onMousePress = (x, y, button) => {
+         if (button !== MouseButton.Left || !this.previewBitmap) return;
+         var pos = this.previewBox.scrollPosition;
+         this.drag = { x: x, y: y, sx: pos.x, sy: pos.y };
+         vpw.cursor = new Cursor(StdCursor.ClosedHand);
+      };
+      vpw.onMouseMove = (x, y) => {
+         if (!this.drag) return;
+         this.scrollTo(this.drag.sx - (x - this.drag.x), this.drag.sy - (y - this.drag.y));
+      };
+      vpw.onMouseRelease = () => {
+         this.drag = null;
+         vpw.cursor = new Cursor(StdCursor.Arrow);
+      };
 
       var previewBar = new HorizontalSizer;
       previewBar.spacing = 6;
       previewBar.add(this.previewButton);
-      previewBar.add(this.fitCheck);
+      previewBar.add(this.zoomCombo);
       previewBar.addStretch();
       previewBar.add(this.previewInfo);
 
@@ -219,14 +269,21 @@ class HOODialog extends Dialog {
       this.sizer.add(previewSizer, 100);
 
       this.windowTitle = TITLE + " " + HOO.VERSION;
-      this.onClose = () => {
-         HOO.saveSettings(this.state);
-         HOO.disposePreview(this.previewCache);
-      };
 
       this.updateControls();
       this.ensureLayoutUpdated();
       this.adjustToContents();
+   }
+
+   // Affiche le dialogue ; à la fermeture (Fermer, Échap ou croix), mémorise les réglages
+   // et libère l'aperçu. Pas dans onClose : cancel() ne l'appelle pas (PI 1.9.5).
+   run() {
+      try {
+         return this.execute();
+      } finally {
+         HOO.saveSettings(this.state);
+         HOO.disposePreview(this.previewCache);
+      }
    }
 
    addNumeric(parent, sizer, key, label, min, max, prec) {
@@ -237,7 +294,7 @@ class HOODialog extends Dialog {
          this.updatePresetCombo();
       };
       sizer.add(c);
-      return c;
+      this.controls[key] = this.rows[key] = c;
    }
 
    newNumeric(parent, label, min, max, prec, labelWidth) {
@@ -254,19 +311,21 @@ class HOODialog extends Dialog {
    }
 
    addCheck(parent, sizer, key, label) {
-      var c = new CheckBox(parent);
+      var row = new Control(parent);
+      var c = new CheckBox(row);
       c.text = label;
       c.onCheck = (checked) => {
          if (this.updating) return;
          this.state[key] = checked;
          this.updatePresetCombo();
       };
-      var row = new HorizontalSizer;
-      row.addSpacing(this.labelWidth + 4);
-      row.add(c);
-      row.addStretch();
+      row.sizer = new HorizontalSizer;
+      row.sizer.addSpacing(this.labelWidth + 4);
+      row.sizer.add(c);
+      row.sizer.addStretch();
       sizer.add(row);
-      return c;
+      this.controls[key] = c;
+      this.rows[key] = row;
    }
 
    // Seuil imposé : case « imposer » et valeur (sinon : valeur calculée au dernier « Appliquer »).
@@ -316,17 +375,37 @@ class HOODialog extends Dialog {
             var t = HOO.MANUAL_THRESHOLDS[i];
             this.controls[t + "_val"].enabled = this.state[t + "_on"];
          }
+         this.expertCheck.checked = this.state.expert;
       } finally {
          this.updating = false;
       }
       this.updatePresetCombo();
+      this.applyLevel();
    }
 
-   // Remet toutes les valeurs d'un préréglage ; l'option de sortie est gardée.
+   // Montre ou masque les lignes selon le niveau ; les valeurs ne changent pas.
+   applyLevel() {
+      var expert = this.state.expert, shown = {};
+      for (var i = 0; i < HOO.PARAMS.length; i++) {
+         var d = HOO.PARAMS[i], on = expert || !!d.simple;
+         this.rows[d.key].visible = on;
+         if (on) shown[d.group] = true;
+      }
+      this.thresholdBlock.visible = expert;
+      for (var g = 0; g < GROUPS.length; g++) {
+         var id = GROUPS[g].id;
+         this.groupBars[id].visible = !!shown[id];
+         this.groupSections[id].visible = !!shown[id] && this.groupExpanded[id];
+      }
+      this.adjustToContents();
+   }
+
+   // Remet toutes les valeurs d'un préréglage ; l'option de sortie et le niveau sont gardés.
    resetTo(name) {
-      var keep = this.state.keepStarless;
+      var keepStarless = this.state.keepStarless, expert = this.state.expert;
       this.state = HOO.presetParams(name);
-      this.state.keepStarless = keep;
+      this.state.keepStarless = keepStarless;
+      this.state.expert = expert;
       this.updateControls();
    }
 
@@ -359,30 +438,74 @@ class HOODialog extends Dialog {
       }
    }
 
-   // Plages de défilement (1:1 seulement) et nouveau dessin.
-   updatePreviewView() {
+   // Facteur d'affichage du niveau courant (ou d'un autre niveau).
+   zoomK(level) {
       var vp = this.previewBox.viewport, b = this.previewBitmap;
-      var fit = this.previewFit || !b;
-      this.previewBox.setHorizontalScrollRange(0, fit ? 0 : Math.max(0, b.width - vp.width));
-      this.previewBox.setVerticalScrollRange(0, fit ? 0 : Math.max(0, b.height - vp.height));
+      return HOO.zoomFactor(level === undefined ? this.zoomLevel : level, b.width, b.height,
+         vp.width, vp.height);
+   }
+
+   fitFactor() {
+      return this.zoomK(0);
+   }
+
+   // Change de niveau en gardant fixe le point écran (mx, my).
+   setZoom(level, mx, my) {
+      var b = this.previewBitmap, vp = this.previewBox.viewport;
+      var sx = 0, sy = 0;
+      if (b) {
+         var pos = this.previewBox.scrollPosition, k = this.zoomK(), k2 = this.zoomK(level);
+         sx = HOO.zoomAt(pos.x, mx, k, k2, b.width, vp.width);
+         sy = HOO.zoomAt(pos.y, my, k, k2, b.height, vp.height);
+      }
+      this.zoomLevel = level;
+      this.zoomCombo.currentItem = level;
+      this.updatePreviewView();
+      this.scrollTo(sx, sy);
+   }
+
+   // Défilement borné à l'image affichée.
+   scrollTo(x, y) {
+      var b = this.previewBitmap, vp = this.previewBox.viewport;
+      if (!b) return;
+      var k = this.zoomK();
+      this.previewBox.scrollPosition = new Point(
+         HOO.clampScroll(x, Math.round(b.width * k), vp.width),
+         HOO.clampScroll(y, Math.round(b.height * k), vp.height));
       vp.update();
    }
 
+   // Plages de défilement du niveau courant ; la position est gardée (bornée) et redessinée.
+   updatePreviewView() {
+      var vp = this.previewBox.viewport, b = this.previewBitmap;
+      if (!b) {
+         vp.update();
+         return;
+      }
+      var k = this.zoomK(), pos = this.previewBox.scrollPosition;
+      this.previewBox.setHorizontalScrollRange(0, Math.max(0, Math.round(b.width * k) - vp.width));
+      this.previewBox.setVerticalScrollRange(0, Math.max(0, Math.round(b.height * k) - vp.height));
+      this.scrollTo(pos.x, pos.y);
+   }
+
+   // Dessine la seule partie visible du bitmap, à l'échelle du niveau ; pixels nets au-delà de 1:1.
    paintPreview(x0, y0, x1, y1) {
       var vp = this.previewBox.viewport, b = this.previewBitmap;
       var g = new Graphics(vp);
       try {
          g.fillRect(x0, y0, x1, y1, new Brush(0xff202020));
          if (!b) return;
-         if (this.previewFit) {
-            var k = Math.min(vp.width / b.width, vp.height / b.height);
-            var w = Math.max(1, Math.round(b.width * k)), h = Math.max(1, Math.round(b.height * k));
-            var x = Math.round((vp.width - w) / 2), y = Math.round((vp.height - h) / 2);
-            g.drawScaledBitmap(new Rect(x, y, x + w, y + h), b);
-         } else {
-            var pos = this.previewBox.scrollPosition;
-            g.drawBitmap(-pos.x, -pos.y, b);
-         }
+         var k = this.zoomK(), pos = this.previewBox.scrollPosition;
+         var ox = HOO.zoomOrigin(pos.x, Math.round(b.width * k), vp.width);
+         var oy = HOO.zoomOrigin(pos.y, Math.round(b.height * k), vp.height);
+         var sx0 = Math.max(0, Math.floor((x0 - ox) / k)), sx1 = Math.min(b.width, Math.ceil((x1 - ox) / k));
+         var sy0 = Math.max(0, Math.floor((y0 - oy) / k)), sy1 = Math.min(b.height, Math.ceil((y1 - oy) / k));
+         if (sx1 <= sx0 || sy1 <= sy0) return;
+         g.smoothInterpolation = k < 1;
+         g.drawScaledBitmapRect(
+            new Rect(Math.round(ox + sx0 * k), Math.round(oy + sy0 * k),
+               Math.round(ox + sx1 * k), Math.round(oy + sy1 * k)),
+            b, new Rect(sx0, sy0, sx1, sy1));
       } finally {
          g.end();
       }
@@ -427,7 +550,7 @@ class HOODialog extends Dialog {
 }
 
 function main() {
-   (new HOODialog()).execute();
+   (new HOODialog()).run();
 }
 
 main();

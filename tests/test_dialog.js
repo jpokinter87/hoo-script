@@ -3,6 +3,14 @@
 // include : assert.js, le bundle, fixtures.js, test_settings.js, test_process.js, ce fichier.
 // Les réglages vont sous un préfixe de test, effacé à la fin.
 
+// Ouvre le dialogue comme main() et le ferme par « Fermer » (cancel), comme l'utilisateur.
+function runAndClose(d) {
+   var t = new Timer(0.3, false);
+   t.onTimeout = function () { d.cancel(); };
+   t.start();
+   d.run();
+}
+
 function test_dialog_controls(d) {
    assertTrue(d.presetCombo.currentItem === 0, "Orange v3 affiché à l'ouverture");
    assertNear(d.controls.gH.value, 0.56, 1e-9, "curseur rempli depuis les réglages");
@@ -25,10 +33,47 @@ function test_dialog_controls(d) {
    assertTrue(d.controls.noirHa_val.enabled, "valeur du seuil activée");
    assertTrue(d.presetCombo.currentItem === 2, "seuil imposé → Personnalisé");
 
-   d.onClose();
+   runAndClose(d);
    var r = HOO.loadSettings();
    assertTrue(r.preset === "classic" && r.noirHa_on === true, "réglages mémorisés à la fermeture");
    return pass("dialogue : contrôles et mémorisation");
+}
+
+// Niveaux de réglages. La visibilité n'a de sens que dialogue affiché : on l'affiche
+// sans le rendre modal, le temps du test.
+function test_dialog_levels(d) {
+   d.resetTo("orangeV3");
+   d.controls.gH.setValue(0.5);
+   d.controls.gH.onValueUpdated(0.5);           // Personnalisé, valeur masquée en simplifié
+   var before = JSON.stringify(d.state), item = d.presetCombo.currentItem;
+   try {
+      d.show();
+      assertTrue(d.expertCheck.checked === false && d.state.expert === false, "simplifié à l'ouverture");
+      assertTrue(d.controls.gammaHa.visible && d.controls.starsF.visible, "réglages simplifiés visibles");
+      assertTrue(d.controls.keepStarless.visible, "option de sortie visible");
+      assertTrue(!d.controls.gH.visible && !d.controls.skyR.visible, "réglages experts masqués");
+      assertTrue(!d.groupBars.A.visible, "groupe Canaux masqué");
+      assertTrue(d.groupBars.T.visible && d.groupBars.C.visible, "groupes Seuils et Contraste visibles");
+      assertTrue(!d.thresholdBlock.visible, "seuils imposés masqués");
+
+      d.expertCheck.checked = true;
+      d.expertCheck.onCheck(true);
+      assertTrue(d.state.expert === true, "expert dans l'état");
+      assertTrue(d.controls.gH.visible && d.groupBars.A.visible, "tout visible en expert");
+      assertTrue(d.presetCombo.currentItem === item, "préréglage affiché inchangé");
+      var s = JSON.parse(JSON.stringify(d.state));
+      s.expert = false;
+      assertTrue(JSON.stringify(s) === before, "bascule sans effet sur les réglages");
+
+      d.resetTo("classic");
+      assertTrue(d.state.expert === true && d.expertCheck.checked, "préréglage : niveau gardé");
+      d.expertCheck.checked = false;
+      d.expertCheck.onCheck(false);
+      assertTrue(!d.controls.gH.visible && d.presetCombo.currentItem === 1, "retour au simplifié");
+   } finally {
+      d.hide();
+   }
+   return pass("dialogue : niveaux de réglages");
 }
 
 function test_dialog_apply(d) {
@@ -74,13 +119,43 @@ function test_dialog_preview(d) {
    try {
       d.resetTo("orangeV3");
       d.targetView = crop.mainView;
+      d.show();   // tailles de la vue de l'aperçu : dialogue affiché
       d.preview();
       assertTrue(d.previewBitmap !== null && d.previewBitmap.width === 600, "bitmap de l'aperçu (600 px)");
       assertTrue(d.previewCache.ch !== null, "étage A gardé en cache");
-      d.fitCheck.checked = false;
-      d.fitCheck.onCheck(false);
-      assertTrue(!d.previewFit, "mode 1:1");
-      d.onClose();
+
+      // Zoom par la liste : centré.
+      var box = d.previewBox, vp = box.viewport;
+      assertTrue(d.zoomCombo.numberOfItems === 6 && d.zoomCombo.currentItem === 0, "liste des niveaux, Ajusté");
+      var fitK = HOO.zoomFactor(0, 600, 600, vp.width, vp.height);
+      d.zoomCombo.currentItem = 5;
+      d.zoomCombo.onItemSelected(5);
+      assertTrue(d.zoomLevel === 5, "niveau 4:1");
+      assertTrue(box.scrollPosition.x === HOO.zoomAt(0, vp.width / 2, fitK, 4, 600, vp.width) &&
+         box.scrollPosition.y === HOO.zoomAt(0, vp.height / 2, fitK, 4, 600, vp.height),
+         "4:1 centré : " + box.scrollPosition.x + "," + box.scrollPosition.y);
+
+      // Molette vers soi : niveau précédent, point sous la souris fixe.
+      var p0 = box.scrollPosition;
+      vp.onMouseWheel(40, 30, -120, 0, 0);
+      assertTrue(d.zoomLevel === 4 && d.zoomCombo.currentItem === 4, "molette → 2:1");
+      assertTrue(box.scrollPosition.x === HOO.zoomAt(p0.x, 40, 4, 2, 600, vp.width), "molette : point fixe");
+
+      // Glisser au bouton gauche.
+      p0 = box.scrollPosition;
+      vp.onMousePress(100, 100, MouseButton.Left, MouseButton.Left, 0);
+      vp.onMouseMove(80, 90, MouseButton.Left, 0);
+      vp.onMouseRelease(80, 90, MouseButton.Left, 0, 0);
+      assertTrue(box.scrollPosition.x === HOO.clampScroll(p0.x + 20, 1200, vp.width) &&
+         box.scrollPosition.y === HOO.clampScroll(p0.y + 10, 1200, vp.height), "glisser");
+
+      // Nouvel aperçu : niveau et position gardés.
+      p0 = box.scrollPosition;
+      d.preview();
+      assertTrue(d.zoomLevel === 4 && box.scrollPosition.x === p0.x && box.scrollPosition.y === p0.y,
+         "niveau et position gardés");
+      d.hide();
+      runAndClose(d);
       var ids = openWindowIds().filter(function (id) { return before.indexOf(id) < 0 && id !== crop.mainView.id; });
       assertTrue(ids.length === 0, "cache libéré à la fermeture : " + ids.join(","));
    } finally {
@@ -97,7 +172,7 @@ function test_dialog() {
    var d = null;
    try {
       d = new HOODialog();
-      return [test_dialog_controls(d), test_dialog_apply(d), test_dialog_preview(d)].join("\n");
+      return [test_dialog_controls(d), test_dialog_levels(d), test_dialog_apply(d), test_dialog_preview(d)].join("\n");
    } finally {
       clearTestSettings(HOO.SETTINGS_PREFIX);
       HOO.SETTINGS_PREFIX = savedPrefix;
