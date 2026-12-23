@@ -2,7 +2,7 @@
 et préparation du master avec HOO Prep.
 
 Figures : docs/images/*.jpg, produites dans PixInsight par figures_ic405.js, figures_sh2142.js
-et figures_ngc_prep.js (tests/tools).
+et figures_ngc_prep.js (tests/tools), sauf la 30 : capture du dialogue (HOODialog.render()).
 Usage : python3 tests/tools/make_pdf.py
 """
 
@@ -571,8 +571,8 @@ def build():
     pdf.h1("7. Choisir le préréglage : l'analyse")
     pdf.body(
         "Aucun préréglage ne convient à toutes les cibles : Orange v3 noie l'OIII de SH2-142, et "
-        "le Classique rend IC 405 presque entièrement bleue. Le dialogue analyse donc l'image, au "
-        "premier aperçu ou par le bouton « Analyser », et affiche un conseil. Rien ne change "
+        "le Classique rend IC 405 presque entièrement bleue. Le dialogue analyse donc l'image, dès "
+        "l'ouverture et à chaque choix d'image, et affiche un conseil. Rien ne change "
         "sans un clic sur « Appliquer : … »."
     )
     pdf.figures(
@@ -584,7 +584,7 @@ def build():
     )
     pdf.h2("7.1 La mesure")
     pdf.body(
-        "Elle se fait sur le master linéaire, un pixel sur quatre, en une seconde environ. La "
+        "Elle se fait sur le master linéaire, un pixel sur quatre, en moins d'une seconde d'ordinaire. La "
         "nébuleuse est l'ensemble des pixels où le Hα dépasse le fond de 5 s, moins les 0,5 % les "
         "plus brillants (étoiles). On y compare la somme de l'OIII, corrigé de la fuite, à celle "
         "du Hα :"
@@ -622,6 +622,20 @@ def build():
         "d'un empilement brut (0,029 au moins sur ceux mesurés, contre 0,002 au plus pour les "
         "masters nettoyés). Le script attend un master dont le gradient est retiré, passé par "
         "SPCC, BXT et NXT, comme ceux que produit HOO Prep (§ 10). L'avertissement ne bloque rien."
+    )
+    pdf.body(
+        "Le bouton « Préparer avec HOO Prep… » apparaît alors, dans un cadre orange qui clignote dix "
+        "secondes puis reste allumé. Il ouvre HOO Prep sur l'image choisie : « Exécuter », lire le "
+        "bilan, puis « Fermer ». HOO Composer choisit et analyse le dernier master produit, sans "
+        "changer les réglages ni lancer d'aperçu. Si rien n'a été produit, rien ne change."
+    )
+    pdf.figures(
+        [("30_composer_bouton_prep", "Empilement brut de SH2-142 : avertissement et bouton encadré")],
+        width=120,
+    )
+    pdf.body(
+        "Une image déjà étirée déclenche aussi cet avertissement, mais HOO Prep ne lui convient pas : "
+        "il attend une image linéaire."
     )
 
     # ------------------------------------------------------------------ 8
@@ -684,7 +698,8 @@ def build():
         "empilement bibande déjà fait (WBPP, AstroWizard ou Seestar) : Script > Utilities > "
         "HOOPrep, vérifier le filtre et le capteur, puis « Exécuter ». La chaîne se déroule d'une "
         "traite sur une copie ; l'empilement n'est jamais modifié. Le résultat, <image>_master, "
-        "est à choisir ensuite dans HOO Composer."
+        "est à choisir ensuite dans HOO Composer. Lancé par le bouton de HOO Composer (§ 7.2), le même "
+        "dialogue s'ouvre, et ce choix se fait tout seul à sa fermeture."
     )
     pdf.h2("10.1 Les étapes")
     pdf.table(

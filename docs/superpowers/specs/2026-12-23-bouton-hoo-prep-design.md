@@ -1,6 +1,6 @@
 # Bouton « Préparer avec HOO Prep… » dans HOO Composer (spécification)
 
-Date : 2026-12-23. Statut : validée par l'utilisateur le 2026-12-23. Plan : `docs/superpowers/plans/2026-12-23-bouton-hoo-prep-plan.md`.
+Date : 2026-12-23. Statut : **fait** (validée, réalisée et essayée par l'utilisateur le 2026-12-23). Plan : `docs/superpowers/plans/2026-12-23-bouton-hoo-prep-plan.md`.
 
 ## Contexte
 
@@ -14,6 +14,7 @@ Quand l'image choisie ressemble à un empilement brut, HOO Composer affiche seul
    - Une image refusée (niveaux de gris) affiche la raison dans la ligne d'analyse, sans fenêtre d'erreur.
    - Le bouton « Analyser » est retiré : il ne ferait que répéter l'analyse, car l'image ne peut pas changer tant que le dialogue est ouvert.
 2. **Bouton « Préparer avec HOO Prep… »** : placé sous « Appliquer : … », visible seulement si l'analyse signale un fond élevé (médiane d'un canal au-dessus de 0,01, critère inchangé). Rien n'est bloqué : aperçu et exécution restent possibles.
+   - Ajout du 2026-12-23, demandé après l'essai : cadre orange autour du bouton, qui clignote 10 s à chaque analyse d'une image brute, puis reste allumé.
 3. **Clic** : le dialogue de HOO Prep s'ouvre, avec l'image de HOO Composer déjà choisie et les réglages mémorisés de HOO Prep. Rien n'est lancé sans « Exécuter ».
 4. **Après l'exécution** : le bilan s'affiche et le dialogue de HOO Prep reste ouvert, comme depuis le menu. On peut donc recommencer avec d'autres réglages si le bilan avertit d'un gradient élevé.
 5. **À la fermeture de HOO Prep** :

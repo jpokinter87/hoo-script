@@ -1,6 +1,6 @@
 # HOO Prep et HOO Composer
 
-Deux scripts PixInsight (PJSR), à utiliser l'un après l'autre, pour les images prises avec un
+Deux scripts PixInsight (PJSR), à utiliser l'un après l'autre ou depuis le seul HOO Composer, pour les images prises avec un
 capteur couleur derrière un filtre bibande Hα/OIII (par exemple un Seestar S50 avec un SVBony SV220) :
 
 1. **HOO Prep** transforme un empilement en un master RGB linéaire propre.
@@ -29,11 +29,11 @@ Le concept et le détail de chaque opération, illustrés sur IC 405 et SH2-142,
 
 | | HOO Prep | HOO Composer |
 |---|---|---|
-| PixInsight | 1.9.5 ou plus récent | 1.9.4 ou plus récent (testé sous 1.9.5) |
+| PixInsight | 1.9.5 ou plus récent | 1.9.5 ou plus récent |
 | StarXTerminator | non utilisé | **obligatoire** : sans lui, les étoiles deviendraient orange |
 | NoiseXTerminator | recommandé ; absent, étape sautée | recommandé ; absent, débruitage sauté |
 | BlurXTerminator | recommandé ; absent, étape sautée | non utilisé |
-| Base Gaia DR3/SP | **obligatoire** (astrométrie et SPCC) | non utilisée |
+| Base Gaia DR3/SP | **obligatoire** (astrométrie et SPCC) | non utilisée, sauf par HOO Prep |
 
 La base Gaia DR3/SP se télécharge depuis le site de PixInsight et se déclare dans le process *Gaia*.
 Les autres process (GradientCorrection, SPCC, MultiscaleAdaptiveStretch, NarrowbandNormalization)
@@ -60,6 +60,7 @@ plus justes. L'en-tête FILTER du Seestar n'est pas fiable, le script ne s'en se
 ## Utilisation
 
 1. Ouvrir l'empilement, lancer *Script > Utilities > HOOPrep* : l'image active est choisie.
+   On peut aussi l'ouvrir depuis HOO Composer, par **Préparer avec HOO Prep…**.
 2. Vérifier le **filtre** et le **capteur** (par défaut SV220 et Sony IMX585).
 3. **Exécuter** : la chaîne se déroule d'une traite, en une demi-minute à deux minutes selon la
    taille de l'image. Un bilan s'affiche à la fin, et reste dans la console.
@@ -126,15 +127,19 @@ HOO Prep. Une image en
 niveaux de gris est refusée. L'image source n'est jamais modifiée.
 
 Un **empilement brut ne convient pas** : son fond trop haut fausse les couleurs. Le passer d'abord
-dans HOO Prep. Le dialogue le
-signale, sans rien bloquer, quand la médiane d'un canal dépasse 0,01.
+dans HOO Prep. Quand la médiane d'un canal dépasse 0,01, le dialogue le signale et montre le bouton
+**Préparer avec HOO Prep…**, dont le cadre orange clignote 10 secondes puis reste allumé. Rien n'est
+bloqué. Une image déjà étirée déclenche aussi ce signal, mais HOO Prep ne lui convient pas.
 
 ## Utilisation
 
-1. Ouvrir le master, lancer *Script > Utilities > HOOComposer* : l'image active est choisie.
-2. Choisir un **préréglage** : « Orange v3 » (défaut) ou « Classique ». **Analyser** mesure
-   l'image (une seconde environ) et en conseille un ; si ce n'est pas celui choisi, un bouton
-   « Appliquer : … » permet de l'adopter. L'analyse se fait aussi au premier aperçu.
+1. Ouvrir le master ou l'empilement, lancer *Script > Utilities > HOOComposer* : l'image active est
+   choisie et analysée. L'analyse se refait à chaque choix d'image (moins d'une seconde d'ordinaire).
+   - Sur un empilement brut, cliquer sur **Préparer avec HOO Prep…**, puis *Exécuter*, lire le bilan
+     et *Fermer* : le dernier master produit est choisi et analysé. Les réglages de HOO Composer ne
+     changent pas. Penser à enregistrer aussi ce master.
+2. Choisir un **préréglage** : « Orange v3 » (défaut) ou « Classique ». L'analyse en conseille un ;
+   si ce n'est pas celui choisi, un bouton « Appliquer : … » permet de l'adopter.
 3. **Aperçu** : calcule une copie réduite (1200 px au plus). Le premier aperçu prend du temps
    (étirement, SXT et NXT en pleine résolution, puis réduction) ; tant que les réglages des
    canaux ne changent pas, les suivants ne refont que la composition (moins d'une seconde).
@@ -229,15 +234,16 @@ En mode expert s'ajoutent :
 
 - `src/HOOCore.js` : tous les calculs, sans interface (objet global `HOO`).
 - `src/HOOComposer.js` : le dialogue (runtime V8).
-- `src/HOOPrepCore.js` et `src/HOOPrep.js` : de même pour HOO Prep (objet global `PREP`).
+- `src/HOOPrepCore.js` et `src/HOOPrepDialog.js` : de même pour HOO Prep (objet global `PREP`).
+  HOO Composer les inclut aussi ; `src/HOOPrep.js` ne fait que lancer ce dialogue depuis le menu.
 - `docs/superpowers/` : spécification et plan ; `docs/HOO_Composer.pdf` : documentation.
 
 Les tests tournent dans PixInsight via le connecteur MCP (`run_pjsr`, qui ne gère pas
 `#include`) :
 
-1. `node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js`,
-   puis de même pour `HOOPrep.js`.
-2. `run_pjsr` avec, en `include`, `tests/assert.js`, les deux bundles, `tests/fixtures.js`,
+1. `node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js` : ce bundle
+   contient aussi HOO Prep.
+2. `run_pjsr` avec, en `include`, `tests/assert.js`, le bundle, `tests/fixtures.js`,
    `tests/calib_ic405.js`, `tests/measure_hoo.js`, puis les fichiers `tests/test_*.js` ; appeler `test_smoke()`,
    `test_stats()`, `test_stageA()`, `test_stageB()`, `test_process()`, `test_settings()`,
    `test_dialog()`, `test_preview()`, `test_zoom()`, `test_analysis()`, `test_prep()`,

@@ -56,6 +56,7 @@ Test d'abord, suite rapide, un commit local par étape, mise à jour de `.claude
 - PDF (`tests/tools/make_pdf.py`) : passage sur « Analyser », section du bouton, une figure du dialogue avec l'avertissement et le bouton.
 - Spec et plan notés « Fait », avec les mesures.
 - → **vérifier** : PDF relu en image ; `grep` sans mention restante du bouton « Analyser » ni de la version 1.9.4 dans `src/`, le README et `make_pdf.py`. Commit.
+- **Fait (2026-12-23)** : README et PDF à jour (15 pages, relues en image), figure 30 ; `grep` sans mention restante.
 
 ## Points d'attention
 | Point | Parade |
