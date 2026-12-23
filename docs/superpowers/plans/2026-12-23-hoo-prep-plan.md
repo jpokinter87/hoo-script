@@ -56,6 +56,11 @@ Celle des chantiers précédents : test d'abord, suite rapide, un commit par ét
 - **Tests d'abord**, `tests/test_prep_dialog.js` : réglages mémorisés et réinitialisés ; coordonnées remplies depuis l'en-tête, groupe ouvert si une valeur manque ; case grisée si BXT ou NXT est absent ; erreur affichée sans bloquer le dialogue.
 - → **vérifier** : suite rapide PASS, les deux bundles se construisent. Puis **l'utilisateur essaie depuis le menu** : c'est le seul contrôle de l'inclusion réelle d'`ImageSolver.js`, que le connecteur masque. Commit.
 
+- **Fait (2026-12-23), reste l'essai de l'utilisateur depuis le menu** : suite rapide 69 PASS (64 + 5) ; `tests/test_prep_dialog.js` (5 tests).
+  - Inclusion : `#include <../src/scripts/ImageSolver/ImageSolver.js>`, placé après `HOOCore.js`, car ses macros `VERSION` et `TITLE` remplaceraient ces mots dans la suite du code.
+  - Contrôlée hors du connecteur, dans une instance PixInsight séparée (`-n=9`) : dialogue construit et exécuté sur l'empilement Seestar de SH2-142, 34 s, 2,245"/px, 4006 points de contrôle, solution présente sur le master. Une instance neuve n'a pas les bases Gaia configurées : il faut lui donner les réglages de l'instance habituelle.
+  - `tests/tools/bundle.js` ignore l'include d'`ImageSolver.js`. Aucun `#define` sans valeur n'a été nécessaire.
+
 ### 5. Validation visuelle et documentation
 - Master de SH2-142 produit par le script, puis HOO Composer en Classique : **jugé par l'utilisateur**.
 - README : installation, usage, réglages, bilan, limites. PDF : une section courte sur la préparation du master.

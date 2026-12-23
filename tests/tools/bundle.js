@@ -1,4 +1,4 @@
-// Préprocesseur minimal (node) : produit une version de HOOComposer.js que run_pjsr accepte,
+// Préprocesseur minimal (node) : produit une version de HOOComposer.js ou HOOPrep.js que run_pjsr accepte,
 // pour tester le dialogue sans l'afficher. Gère #include "fichier local" et #define
 // (constantes) ; ignore #engine et #feature-*. L'appel final « main(); » est retiré.
 // Usage : node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js
@@ -27,6 +27,8 @@ function processFile(file) {
          defines.set(d[1], d[2]);
       } else if (dir === "include" && rest.startsWith("\"")) {
          out.push(...processFile(path.join(path.dirname(file), rest.trim().slice(1, -1))));
+      } else if (dir === "include" && rest.includes("ImageSolver.js")) {
+         // Bibliothèque de PixInsight, déjà chargée par le connecteur.
       } else if (dir === "engine" || dir.startsWith("feature")) {
          continuation = /\\\s*$/.test(line);
       } else {

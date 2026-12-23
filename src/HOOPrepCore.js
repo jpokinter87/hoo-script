@@ -410,6 +410,31 @@ PREP.DEFAULTS = {
    show: true
 };
 
+PREP.SETTINGS_PREFIX = "HOOPrep/";
+
+// Réglages mémorisés : tous, sauf les coordonnées, propres à chaque image.
+PREP.settingsKeys = function () {
+   return Object.keys(PREP.DEFAULTS).filter(function (k) { return k !== "coords" && k !== "show"; });
+};
+
+PREP.settingType = function (key) {
+   return { boolean: DataType.Boolean, number: DataType.Real64, string: DataType.UCString }[typeof PREP.DEFAULTS[key]];
+};
+
+PREP.saveSettings = function (s) {
+   PREP.settingsKeys().forEach(function (k) { Settings.write(PREP.SETTINGS_PREFIX + k, PREP.settingType(k), s[k]); });
+};
+
+// Une valeur absente prend celle de PREP.DEFAULTS.
+PREP.loadSettings = function () {
+   var s = {};
+   PREP.settingsKeys().forEach(function (k) {
+      var v = Settings.read(PREP.SETTINGS_PREFIX + k, PREP.settingType(k));
+      s[k] = Settings.lastReadOK ? v : PREP.DEFAULTS[k];
+   });
+   return s;
+};
+
 // Empilement linéaire → vue <id>_master, 32 bits, avec solution astrométrique. La source n'est
 // jamais modifiée. Rend { window, report }. En cas d'erreur, seules restent ouvertes les étapes
 // intermédiaires demandées par keepSteps.
