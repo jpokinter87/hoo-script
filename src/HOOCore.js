@@ -911,6 +911,96 @@ HOO.zoomAt = function (scroll, mouse, k, k2, bSize, view) {
 };
 
 // ---------------------------------------------------------------------------
+// Analyse de la cible : préréglage conseillé et contrôle de l'entrée
+// ---------------------------------------------------------------------------
+
+// Seuils provisoires : deux cibles validées seulement (IC 405 : 0,163 ; SH2-142 : 0,264).
+HOO.ANALYSIS = {
+   step: 4,               // un pixel sur step, en x et en y
+   nebulaSigma: 5,        // nébuleuse : Hα au-dessus du fond, en σ
+   starPct: 99.5,         // centile de R au-delà duquel un pixel est une étoile
+   oSigma: 3,             // OIII détecté, en σ
+   kLeak: 0.22,           // fuite du Hα dans G et B, comme l'étage A
+   minNebulaPct: 0.3,     // en dessous : pas de conseil
+   orangeMax: 0.17,       // ΣO/ΣHa jusqu'où Orange v3 est net
+   classicMin: 0.20,      // ΣO/ΣHa à partir duquel Classique est net
+   maxBackground: 0.01    // médiane d'un master nettoyé, au plus
+};
+
+// Analyse la vue source linéaire (lue seulement), un pixel sur step en x et en y. Rend
+// { background: [mR, mG, mB], nebulaPct, oRatio, oShare, suggestion, confidence, warnings } ;
+// oRatio, oShare, suggestion et confidence valent null s'il y a trop peu de nébuleuse.
+HOO.analyzeTarget = function (srcView, step) {
+   var img = srcView.image, A = HOO.ANALYSIS;
+   if (!img.isColor)
+      throw new Error("L'image doit être un master RGB couleur (linéaire).");
+   step = step || A.step;
+   var W = img.width, H = img.height;
+   var n = Math.ceil(W / step) * Math.ceil(H / step);
+   var ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+   var line = new Float32Array(W);
+   for (var y = 0, k = 0; y < H; y += step) {
+      var rect = new Rect(0, y, W, y + 1), k0 = k;
+      for (var c = 0; c < 3; c++) {
+         img.getSamples(line, rect, c);
+         k = k0;
+         for (var x = 0; x < W; x += step) ch[c][k++] = line[x];
+      }
+   }
+   function sorted(a) { return a.slice().sort(); }   // tableau typé : tri numérique
+   function at(s, p) { return s[Math.floor(p * (s.length - 1))]; }
+   function sigma(a, m) {
+      return 1.4826 * at(a.map(function (v) { return Math.abs(v - m); }).sort(), 0.5);
+   }
+
+   var R = ch[0], sR = sorted(R), mR = at(sR, 0.5), star = at(sR, A.starPct / 100);
+   var background = [mR, at(sorted(ch[1]), 0.5), at(sorted(ch[2]), 0.5)];
+   var O = R.map(function (v, i) { return (ch[1][i] + ch[2][i]) / 2 - A.kLeak * (v - mR); });
+   var mO = at(sorted(O), 0.5);
+   var haMin = A.nebulaSigma * sigma(R, mR), oMin = A.oSigma * sigma(O, mO);
+
+   var count = 0, countO = 0, sumHa = 0, sumO = 0;
+   for (var i = 0; i < n; i++) {
+      var ha = R[i] - mR, o = O[i] - mO;
+      if (R[i] > star || ha <= haMin) continue;   // étoile ou fond
+      count++;
+      sumHa += ha;
+      sumO += Math.max(0, o);
+      if (o > oMin) countO++;
+   }
+
+   var r = {
+      background: background, nebulaPct: 100 * count / n,
+      oRatio: null, oShare: null, suggestion: null, confidence: null, warnings: []
+   };
+   if (r.nebulaPct < A.minNebulaPct)
+      r.warnings.push("Trop peu de nébuleuse détectée (gradient, mosaïque ou cible faible) : choisissez à l'œil.");
+   else {
+      r.oRatio = sumO / sumHa;
+      r.oShare = 100 * countO / count;
+      r.suggestion = r.oRatio < (A.orangeMax + A.classicMin) / 2 ? "orangeV3" : "classic";
+      r.confidence = r.oRatio <= A.orangeMax || r.oRatio >= A.classicMin ? "nette" : "faible";
+   }
+   var maxBg = Math.max(background[0], background[1], background[2]);
+   if (maxBg > A.maxBackground)
+      r.warnings.push("Fond élevé (médiane " + maxBg.toFixed(3).replace(".", ",") +
+         ") : empilement brut ? Le script attend un master nettoyé (gradient, SPCC, BXT, NXT).");
+   return r;
+};
+
+// Texte riche de l'analyse, pour le dialogue.
+HOO.analysisText = function (a) {
+   var t = "Analyse : pas de conseil";
+   if (a.suggestion)
+      t = "Analyse : OIII ≈ " + a.oRatio.toFixed(2).replace(".", ",") + " × Hα (" + a.oShare.toFixed(0) +
+         " % de la nébuleuse) → <b>" + HOO.PRESET_LABELS[a.suggestion] + "</b> conseillé" +
+         (a.confidence === "faible" ? ", mais les deux peuvent convenir" : "") + " (seuils provisoires)";
+   for (var i = 0; i < a.warnings.length; i++)
+      t += '<br/><font color="#d07000">' + a.warnings[i] + "</font>";
+   return t;
+};
+
+// ---------------------------------------------------------------------------
 // Modèle de réglages du dialogue (testable sans interface)
 // ---------------------------------------------------------------------------
 

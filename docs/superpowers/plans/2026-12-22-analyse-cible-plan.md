@@ -20,6 +20,7 @@ Celle du chantier : test d'abord, suite rapide, un commit par étape, mise à jo
 - `HOO.analysisText(a)` : le texte riche de la ligne du dialogue (conseil, chiffres, « seuils provisoires », avertissements en orange). Séparé du dialogue pour être testé.
 - **Tests d'abord**, `tests/test_analysis.js` (images 256 px faites par PixelMath, bruit gaussien de fond) : Hα seul → Orange v3 nette ; OIII fort → Classique nette ; rapport ≈ 0,185 → confiance faible ; image plate → `null` + avertissement ; piédestal 0,03 → avertissement de fond, conseil inchangé ; texte de `analysisText` pour chaque cas.
 - → **vérifier** : suite rapide PASS (avec `test_analysis()`). Commit.
+- **Fait (2026-12-23)** : images de test écrites par `setSamples` (bruit gaussien à germe fixe) plutôt que par PixelMath, pour être reproductibles ; cas ajoutés : σ nul (image constante), 0,175 et 0,195 dans la zone grise. Suite rapide : 48 PASS (43 + 5).
 
 ### 2. Données réelles
 - `tests/run_analysis.js`, `run_analysis()` : master IC 405 → Orange v3 ; master SH2-142 → Classique ; `traités/SH2-142_wizardstack_365f.fits` (lecture seule) → Classique + avertissement de fond. Durée de chaque analyse, vue déjà ouverte (hors lecture du fichier).
