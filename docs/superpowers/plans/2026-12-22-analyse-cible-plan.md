@@ -25,6 +25,7 @@ Celle du chantier : test d'abord, suite rapide, un commit par étape, mise à jo
 ### 2. Données réelles
 - `tests/run_analysis.js`, `run_analysis()` : master IC 405 → Orange v3 ; master SH2-142 → Classique ; `traités/SH2-142_wizardstack_365f.fits` (lecture seule) → Classique + avertissement de fond. Durée de chaque analyse, vue déjà ouverte (hors lecture du fichier).
 - → **vérifier** : PASS, chiffres et durées cités (< 1 s sur 1692², < 2 s sur IC 405). Commit.
+- **Fait (2026-12-23)** : PASS, mêmes ΣO/ΣHa que la sonde. IC 405 → Orange v3 (0,163 ; 1,25 s) ; SH2-142 → Classique (0,264 ; 0,09 s) ; empilement SH2-142 → Classique (0,212 ; 0,30 s) avec l'avertissement « Fond élevé (médiane 0,029) ». Hors test : master Sh2-132 → Classique (0,353 ; 1,17 s), sans avertissement.
 
 ### 3. Dialogue
 - Ligne d'analyse sous « Préréglage » : `analysisLabel` (Label riche, retour à la ligne), bouton `analyzeButton` « Analyser », bouton `suggestButton` « Appliquer : <préréglage> ».

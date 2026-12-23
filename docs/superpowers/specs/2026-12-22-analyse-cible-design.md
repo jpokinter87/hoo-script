@@ -28,6 +28,7 @@ Les canaux de l'étage A sont étirés séparément par MAS, ce qui aplatit le r
 | IC 434, empilement | 5,0e-2 | 0,7 % | 0,121 | 16 % | — |
 | NGC 281, empilement | 3,4e-2 | 7,1 % | 0,140 | 33 % | — |
 | SH2-142, master propre | 5,9e-4 | 9,6 % | **0,264** | 52 % | Classique (validé) |
+| Sh2-132, master propre (ajout du 2026-12-23) | 1,3e-3 | 5,7 % | **0,353** | 48 % | Classique (calibré dessus) |
 | SH2-142, empilement wizard | 2,9e-2 | 3,8 % | 0,212 | 43 % | — |
 | SH2-142, empilement Seestar | 4,0e-2 | 4,6 % | 0,227 | 45 % | — |
 | M27, empilement | 3,7e-2 | 2,8 % | 0,317 | 55 % | — |
