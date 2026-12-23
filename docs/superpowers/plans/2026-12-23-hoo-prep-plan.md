@@ -25,6 +25,7 @@ Celle des chantiers précédents : test d'abord, suite rapide, un commit par ét
 - `edgeMargins` : bandes de 8 px, bruit par différences entre pixels voisins sur les 60 % centraux du côté, comparé au bruit du centre. On retire jusqu'à la dernière bande au-dessus de 1,2 (ou contenant des pixels vides), en exigeant plusieurs bandes calmes de suite avant de s'arrêter. Plafond : 25 % par côté, au-delà erreur.
 - **Tests d'abord**, `tests/test_prep.js`, images synthétiques à germe fixe : bords bruités et bords vides retrouvés à 8 px près ; image saine non recadrée ; bruit quantifié sans faux recadrage ; ciel retrouvé malgré une nébuleuse centrale ; copie avec en-têtes, source intacte.
 - → **vérifier** : suite rapide PASS (49 + nouveaux). Sur données réelles : marges des quatre empilements de la spec, cohérentes avec sa table, et 0 sur l'autocrop de Sh2-132. Commit.
+- **Fait (2026-12-23)** : suite rapide 57 PASS (49 + 8). Méthode de recadrage changée après essai (référence locale, seuil 1,3, plafond 15 %) : voir la spec, avec les marges des cinq empilements. Ciel du master manuel de Sh2-132 : 1,2436e-3 dans les trois canaux. L'empilement Seestar s'ouvre avec sa propre solution astrométrique.
 
 ### 2. Résolution astrométrique et étalonnage
 - `PREP.readCoordinates(window)` : RA, DEC, échelle, date ; indique ce qui manque.

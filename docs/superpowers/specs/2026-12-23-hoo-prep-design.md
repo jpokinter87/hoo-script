@@ -38,7 +38,7 @@ Tout se fait sur une copie ; l'empilement n'est jamais modifié.
 
 | # | Étape | Réglages par défaut | Décochable |
 |---|---|---|---|
-| 1 | Recadrage : de chaque côté, retirer les bandes dont le bruit dépasse 1,2 × celui du centre, ou qui contiennent des pixels vides | automatique | oui |
+| 1 | Recadrage : de chaque côté, retirer les bandes dont le bruit dépasse 1,3 × celui de la même zone plus en profondeur, ou qui contiennent des pixels vides (voir « Recadrage : méthode retenue ») | automatique | oui |
 | 2 | Résolution astrométrique (`ImageSolver`, Gaia DR3/SP, recursive splines), seulement si la copie recadrée n'a pas de solution | RA, DEC, échelle lues dans l'en-tête | non |
 | 3 | `GradientCorrection` | valeurs par défaut de PixInsight | oui |
 | 4 | Piédestal : soustraire à chaque canal (ciel − 0,002) | — | non |
@@ -50,6 +50,20 @@ Tout se fait sur une copie ; l'empilement n'est jamais modifié.
 - **Ciel** (étapes 4 et 8) : médiane, par canal, des 16 tuiles de 240 px les plus sombres, à 80 px des bords ; méthode employée à la main pour l'étape 8.
 - **Résultat** : une image 32 bits linéaire, laissée ouverte sous le nom `<source>_master`, avec sa solution astrométrique, prête à être choisie dans HOO Composer. L'enregistrement reste à l'utilisateur.
 - **Étapes intermédiaires** (si la case est cochée) : une image par étape, `<source>_1_recadrage`, `<source>_3_gradient`, etc.
+
+### Recadrage : méthode retenue (étape 1, 2026-12-23)
+La règle prévue au départ (1,2 × le bruit du centre) a été écartée après essai sur sept empilements : sur SH2-142, le bruit plus fort du bas de l'image passait pour un bord abîmé (jusqu'à 912 px perdus). Méthode retenue :
+- référence **locale** : bruit de la même zone entre 15 et 25 % de profondeur ; seuil 1,3 ; médiane des rapports des trois canaux (un bord abîmé l'est dans tous) ;
+- deux passages : les 60 % centraux de chaque côté, puis le rectangle restant en 5 segments, pour attraper les coins ;
+- arrêt après 5 bandes saines de suite ; erreur claire si le bord est abîmé sur plus de 15 % du côté.
+
+| Empilement | Retiré (haut / bas / gauche / droite) | Durée |
+|---|---|---|
+| Sh2-132, WBPP 2x, sans autocrop | 104 / 40 / 40 / 24 px | 2,2 s |
+| Sh2-132, WBPP 2x, autocrop | 0 / 0 / 0 / 0 | 1,9 s |
+| Sh2-132, AstroWizard 2x (481 poses) | 496 / 720 / 344 / 336 px | 4,2 s |
+| SH2-142, AstroWizard (365 poses) | 32 / 56 / 72 / 0 px | 1,1 s |
+| SH2-142, Seestar (453 poses) | 16 / 112 / 16 / 80 px | 1,0 s |
 
 ### Dialogue
 - Liste des images ouvertes ; champs du filtre (deux longueurs d'onde, deux largeurs de bande) ; liste des capteurs lue dans `library/filters.xspd` (courbes de canal Q).
