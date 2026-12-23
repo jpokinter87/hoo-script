@@ -41,8 +41,12 @@ sont livrés avec PixInsight 1.9.x.
 
 ## Installation
 
-1. *Script > Feature Scripts…*, bouton *Add*, choisir le dossier `src/` de ce dépôt.
-2. *Done*. Les scripts apparaissent dans *Script > Utilities > HOOPrep* et *HOOComposer*.
+Pas à pas, prérequis compris : [`docs/Guide_installation.pdf`](docs/Guide_installation.pdf). En bref :
+
+1. Télécharger l'[archive ZIP](https://github.com/jpokinter87/hoo-script/archive/refs/heads/main.zip)
+   et la décompresser dans un dossier durable.
+2. *Script > Feature Scripts…*, bouton *Add*, choisir son dossier `src/`.
+3. *Done*. Les scripts apparaissent dans *Script > Utilities > HOOPrep* et *HOOComposer*.
 
 Après une mise à jour des fichiers, relancer simplement le script depuis le menu.
 
@@ -256,3 +260,4 @@ Les tests tournent dans PixInsight via le connecteur MCP (`run_pjsr`, qui ne gè
 
 Les figures du PDF sont produites par `tests/tools/figures_ic405.js` (canaux de calibrage
 ouverts), `tests/tools/figures_sh2142.js` et `tests/tools/figures_ngc_prep.js`, le PDF par `tests/tools/make_pdf.py`.
+Le guide d'installation est produit par `tests/tools/make_install_pdf.py`.
