@@ -197,7 +197,7 @@ def build():
     pdf.bold_bullet(
         "Mettre à jour :",
         "télécharger la nouvelle archive et remplacer l'ancien dossier, au même endroit et sous le même "
-        "nom. Relancer ensuite le script depuis le menu.",
+        "nom. Relancer ensuite le script depuis le menu : sa version est dans la barre de titre.",
     )
     pdf.bold_bullet(
         "Désinstaller :",

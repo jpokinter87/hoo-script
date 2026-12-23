@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Incrémente la version du ou des scripts modifiés après chaque commit fonctionnel sur main (règles : scripts/bump_version.py).
+# Activation, une fois par clone : git config core.hooksPath .githooks
+# Désactivation ponctuelle : HOO_SKIP_BUMP=1 git commit ...
+set -euo pipefail
+
+[ "${HOO_SKIP_BUMP:-0}" = "1" ] && exit 0
+GIT_DIR="$(git rev-parse --absolute-git-dir)"
+for state in rebase-merge rebase-apply MERGE_HEAD; do
+  [ -e "$GIT_DIR/$state" ] && exit 0
+done
+[ "$(git symbolic-ref --short -q HEAD || true)" = "main" ] || exit 0
+
+ROOT="$(git rev-parse --show-toplevel)"
+VERSION="$(python3 "$ROOT/scripts/bump_version.py" --from-head)"
+[ -n "$VERSION" ] || exit 0
+
+cd "$ROOT"
+HOO_SKIP_BUMP=1 git commit -q --no-verify -m "chore(release): $VERSION" -- src/HOOCore.js src/HOOPrepCore.js CHANGELOG.md
+echo "Version incrémentée : $VERSION"

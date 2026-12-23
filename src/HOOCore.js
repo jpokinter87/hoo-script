@@ -3,7 +3,7 @@
 
 var HOO = {};
 
-HOO.VERSION = "0.1.0";
+HOO.VERSION = "0.20.0";
 
 HOO.version = function () {
    return HOO.VERSION;

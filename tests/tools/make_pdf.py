@@ -8,12 +8,16 @@ Usage : python3 tests/tools/make_pdf.py
 
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/pdf-report/scripts"))
 from pdf_report import Report
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from bump_version import read_version
+
 IMG = os.path.join(ROOT, "docs", "images")
 OUT = os.path.join(ROOT, "docs", "HOO_Composer.pdf")
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
@@ -117,7 +121,7 @@ def build():
             "compagnon qui prépare ce master à partir d'un empilement."
         ),
         extra_lines=[
-            "Script PixInsight (PJSR), version 0.1.0",
+            f"HOO Composer {read_version(Path(ROOT), 'composer')}, HOO Prep {read_version(Path(ROOT), 'prep')}",
             "Données : Seestar S50 Pro, filtre SVBony SV220 Hα/OIII 7 nm",
             "Décembre 2026",
         ],

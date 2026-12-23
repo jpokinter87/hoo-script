@@ -262,6 +262,31 @@ Les figures du PDF sont produites par `tests/tools/figures_ic405.js` (canaux de 
 ouverts), `tests/tools/figures_sh2142.js` et `tests/tools/figures_ngc_prep.js`, le PDF par `tests/tools/make_pdf.py`.
 Le guide d'installation est produit par `tests/tools/make_install_pdf.py`.
 
+## Versions
+
+Chaque script a sa version, affichée dans la barre de titre de son dialogue : `HOO.VERSION` (`src/HOOCore.js`) pour
+HOO Composer, `PREP.VERSION` (`src/HOOPrepCore.js`) pour HOO Prep. L'historique est dans [`CHANGELOG.md`](CHANGELOG.md).
+Ne pas les modifier à la main : sur `main`, le hook `.githooks/post-commit` les augmente dans un commit
+`chore(release): …` ajouté après le vôtre.
+
+Les fichiers modifiés disent quel script change : `src/HOOPrep*.js` pour HOO Prep, les autres fichiers de `src/` pour
+HOO Composer (`HOOCore.js` compris, même si HOO Prep s'en sert). Hors de `src/`, aucune version ne bouge. Le début du
+message dit de combien :
+
+| Message de commit | Exemple depuis 0.20.0 |
+|---|---|
+| `feat: …` | 0.21.0 |
+| `fix: …`, `perf: …`, `refactor: …` | 0.20.1 |
+| `feat!: …`, ou `BREAKING CHANGE: …` dans le corps | 1.0.0 |
+| `docs: …`, `test: …`, `chore: …` | inchangée |
+
+- Activer le hook, une fois par clone : `git config core.hooksPath .githooks`.
+- Commiter sans changer de version : `HOO_SKIP_BUMP=1 git commit …`.
+- Choisir soi-même : `python3 scripts/bump_version.py --script composer --level major --summary "…"`, puis commiter.
+- Au push, `.github/workflows/release.yml` crée le tag (`composer-vX.Y.Z` ou `prep-vX.Y.Z`) et la Release GitHub de la
+  dernière version de chaque script.
+- Tests : `uv run --with pytest python3 -m pytest tests/test_bump_version.py`.
+
 # Licence
 
 [MIT](LICENSE).

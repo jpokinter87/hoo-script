@@ -3,6 +3,13 @@
 
 var PREP = {};
 
+PREP.VERSION = "0.4.1";
+
+// Pour HOOPrepDialog.js, où une macro d'ImageSolver.js remplace le mot VERSION.
+PREP.version = function () {
+   return PREP.VERSION;
+};
+
 // ---------------------------------------------------------------------------
 // Copie de travail
 // ---------------------------------------------------------------------------

@@ -102,7 +102,7 @@ class HOOPrepDialog extends Dialog {
       this.sizer.addStretch();
       this.sizer.add(buttons);
 
-      this.windowTitle = PREP_TITLE + " " + HOO.version();
+      this.windowTitle = PREP_TITLE + " " + PREP.version();
 
       this.updateControls();
       var aw = ImageWindow.activeWindow;
