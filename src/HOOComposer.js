@@ -34,6 +34,9 @@ var GROUPS = [
    { id: "O", title: "Sortie", expanded: true }
 ];
 
+// Cadre du bouton « Préparer avec HOO Prep… » : il clignote 10 s, puis reste allumé.
+var BLINK_COLOR = 0xffffa000, BLINK_INTERVAL = 0.5 /* s */, BLINK_COUNT = 20 /* pair : finit allumé */;
+
 class HOODialog extends Dialog {
    constructor() {
       super();
@@ -120,15 +123,26 @@ class HOODialog extends Dialog {
          if (this.previewBitmap) this.preview();
       };
 
-      this.prepareButton = new PushButton(this);
+      this.prepareFrame = new Control(this);   // son fond, autour du bouton, forme le cadre
+      this.prepareButton = new PushButton(this.prepareFrame);
       this.prepareButton.text = "Préparer avec HOO Prep…";
       this.prepareButton.toolTip = "Ouvre HOO Prep sur cette image. À sa fermeture, le master produit est choisi ici.";
       this.prepareButton.onClick = () => this.prepare();
+      this.prepareFrame.sizer = new VerticalSizer;
+      this.prepareFrame.sizer.margin = 4;
+      this.prepareFrame.sizer.add(this.prepareButton);
+      this.prepareLit = false;
+      this.blinks = 0;
+      this.blinkTimer = new Timer(BLINK_INTERVAL, true);
+      this.blinkTimer.onTimeout = () => {
+         this.lightPrepare(!this.prepareLit);
+         if (++this.blinks >= BLINK_COUNT) this.blinkTimer.stop();
+      };
 
       var analysisButtons = new VerticalSizer;
       analysisButtons.spacing = 4;
       analysisButtons.add(this.suggestButton);
-      analysisButtons.add(this.prepareButton);
+      analysisButtons.add(this.prepareFrame);
       analysisButtons.addStretch();
 
       var analysisSizer = new HorizontalSizer;
@@ -311,6 +325,7 @@ class HOODialog extends Dialog {
       try {
          return this.execute();
       } finally {
+         this.blinkTimer.stop();
          HOO.saveSettings(this.state);
          HOO.disposePreview(this.previewCache);
       }
@@ -485,9 +500,16 @@ class HOODialog extends Dialog {
 
    // Ouvre HOO Prep sur l'image choisie ; s'il a produit un master, le choisit.
    prepare() {
+      this.blinkTimer.stop();
+      this.lightPrepare(true);
       var d = new HOOPrepDialog(this.targetView);
       d.run();
       if (d.resultView) this.setTarget(d.resultView);
+   }
+
+   lightPrepare(lit) {
+      this.prepareLit = lit;
+      this.prepareFrame.backgroundColor = lit ? BLINK_COLOR : this.backgroundColor;
    }
 
    // Analyse l'image choisie ; les réglages ne changent pas. Une image refusée le dit dans la ligne d'analyse.
@@ -502,6 +524,12 @@ class HOODialog extends Dialog {
          }
       }
       this.updateAnalysis();
+      this.blinkTimer.stop();
+      if (this.analysis && this.analysis.rawStack) {
+         this.blinks = 0;
+         this.lightPrepare(true);
+         this.blinkTimer.start();
+      }
       // Le texte peut prendre plus de lignes : agrandir au besoin, sans réduire le dialogue.
       var w = this.width, h = this.height;
       this.fitToContents();
@@ -515,7 +543,7 @@ class HOODialog extends Dialog {
       var show = a !== null && a.suggestion !== null && a.suggestion !== this.state.preset;
       if (show) this.suggestButton.text = "Appliquer : " + HOO.PRESET_LABELS[a.suggestion];
       this.suggestButton.visible = show;
-      this.prepareButton.visible = a !== null && a.rawStack;
+      this.prepareFrame.visible = a !== null && a.rawStack;
    }
 
    // Aperçu : étage A en cache (copie réduite), étage B et étoiles recalculés.

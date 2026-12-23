@@ -364,11 +364,25 @@ function test_dialog_prepare(d) {
       assertTrue(d.applyButton.position.y + d.applyButton.height <= d.height, "boutons dans le dialogue");
       var settings = JSON.stringify(d.state), first = d.analysis;
 
+      // Cadre : clignote, puis reste allumé ; changer de préréglage ne le relance pas.
+      var size = d.prepareFrame.width + "x" + d.prepareFrame.height;
+      assertTrue(d.blinkTimer.isRunning && d.prepareLit, "cadre allumé, clignotement lancé");
+      d.blinkTimer.onTimeout();
+      assertTrue(!d.prepareLit && d.prepareFrame.width + "x" + d.prepareFrame.height === size, "cadre éteint, même taille");
+      for (var i = 1; i < BLINK_COUNT; i++) d.blinkTimer.onTimeout();
+      assertTrue(d.prepareLit && !d.blinkTimer.isRunning, "fin : cadre allumé, fixe");
+      d.resetTo("orangeV3");
+      assertTrue(!d.blinkTimer.isRunning && d.prepareLit, "préréglage : pas de nouveau clignotement");
+      d.viewList.onViewSelected(raw.mainView);
+      assertTrue(d.blinkTimer.isRunning, "nouveau choix : clignotement relancé");
+      first = d.analysis;
+
       // Annulation, puis erreur : rien ne change.
       PREP.process = function () { throw new Error("échec"); };
       [function () {}, function (p) { p.runProcess(); }].forEach(function (action) {
          prepare(action);
          assertTrue(given === raw.mainView.id, "image transmise à HOO Prep : " + given);
+         assertTrue(!d.blinkTimer.isRunning && d.prepareLit, "clic : cadre fixe");
          assertTrue(d.targetView.id === raw.mainView.id && d.analysis === first && d.prepareButton.visible,
             "sans master : image et analyse gardées");
          assertTrue(JSON.stringify(d.state) === settings, "sans master : réglages gardés");
@@ -386,6 +400,11 @@ function test_dialog_prepare(d) {
       var id = masters[1].mainView.id;
       assertTrue(masters.length === 2 && d.targetView.id === id && d.viewList.currentView.id === id, "dernier master choisi");
       assertTrue(d.analysis !== first && !d.analysis.rawStack && !d.prepareButton.visible, "master analysé, bouton masqué");
+      assertTrue(!d.blinkTimer.isRunning && !d.prepareFrame.visible, "master : cadre masqué");
+      d.viewList.onViewSelected(raw.mainView);
+      d.hide();
+      runAndClose(d);
+      assertTrue(!d.blinkTimer.isRunning, "minuterie arrêtée à la fermeture");
       assertTrue(JSON.stringify(d.state) === settings && d.previewBitmap === null, "réglages gardés, aucun aperçu");
    } finally {
       PREP.process = process;

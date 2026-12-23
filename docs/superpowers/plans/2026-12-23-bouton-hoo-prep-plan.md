@@ -49,6 +49,7 @@ Test d'abord, suite rapide, un commit local par étape, mise à jour de `.claude
 - Lancer HOOPrep puis HOOComposer depuis le menu : les deux s'ouvrent, sans lenteur gênante.
 - Dans HOO Composer, ouvrir un empilement brut, cliquer sur « Préparer avec HOO Prep… », exécuter, fermer, puis composer.
 - → **vérifier** : accord de l'utilisateur ; corriger avant de documenter.
+- **Fait (2026-12-23)** : « L'enchainement fonctionne parfaitement ». Ajout demandé : attirer l'attention sur la préparation. Cadre orange autour du bouton (`prepareFrame`, `blinkTimer`), qui clignote 10 s puis reste allumé ; validé en direct dans PixInsight (« C'est parfait »). 38 PASS sur les tests des dialogues, de l'analyse et de HOO Prep.
 
 ### 4. Documentation
 - README : utilisation des deux scripts, version minimale 1.9.5, liste des fichiers, lancement des tests avec un seul bundle.
