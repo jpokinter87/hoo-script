@@ -261,3 +261,7 @@ Les tests tournent dans PixInsight via le connecteur MCP (`run_pjsr`, qui ne gè
 Les figures du PDF sont produites par `tests/tools/figures_ic405.js` (canaux de calibrage
 ouverts), `tests/tools/figures_sh2142.js` et `tests/tools/figures_ngc_prep.js`, le PDF par `tests/tools/make_pdf.py`.
 Le guide d'installation est produit par `tests/tools/make_install_pdf.py`.
+
+# Licence
+
+[MIT](LICENSE).
