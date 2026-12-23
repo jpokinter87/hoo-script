@@ -1,6 +1,6 @@
 # HOO Prep : de l'empilement au master propre (spécification)
 
-Date : 2026-12-23. Statut : **à valider par l'utilisateur**.
+Date : 2026-12-23. Statut : validée par l'utilisateur le 2026-12-23.
 
 ## Contexte
 
@@ -93,7 +93,7 @@ Le script s'arrête, ferme la copie de travail et explique la cause dans ces cas
 |---|---|
 | Nébuleuse remplissant le champ, prise pour un gradient | Avertissement du bilan ; étape décochable. |
 | Nébuleuse remplissant le champ : les tuiles sombres ne sont pas du ciel | Ciel affiché dans le bilan ; même limite que la méthode manuelle. |
-| Le recadrage peut faire perdre la solution astrométrique existante | À vérifier en premier ; sinon, nouvelle résolution après le recadrage. |
+| Le recadrage efface la solution astrométrique existante (vérifié le 2026-12-23) | Nouvelle résolution après tout recadrage effectif. |
 | Bruit quantifié des empilements Seestar 16 bits | Mesurer le bruit sur de larges bandes ; critère 3. |
 | Changement d'API d'`ImageSolver` | Version minimale imposée ; appel isolé dans une seule fonction. |
 | Réglages enregistrés d'`ImageSolver` qui ouvrent des fenêtres ou écrivent des fichiers | Ces options sont désactivées à chaque appel, comme le fait le connecteur. |
