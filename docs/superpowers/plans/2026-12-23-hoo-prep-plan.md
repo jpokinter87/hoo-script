@@ -56,7 +56,7 @@ Celle des chantiers précédents : test d'abord, suite rapide, un commit par ét
 - **Tests d'abord**, `tests/test_prep_dialog.js` : réglages mémorisés et réinitialisés ; coordonnées remplies depuis l'en-tête, groupe ouvert si une valeur manque ; case grisée si BXT ou NXT est absent ; erreur affichée sans bloquer le dialogue.
 - → **vérifier** : suite rapide PASS, les deux bundles se construisent. Puis **l'utilisateur essaie depuis le menu** : c'est le seul contrôle de l'inclusion réelle d'`ImageSolver.js`, que le connecteur masque. Commit.
 
-- **Fait (2026-12-23), reste l'essai de l'utilisateur depuis le menu** : suite rapide 69 PASS (64 + 5) ; `tests/test_prep_dialog.js` (5 tests).
+- **Fait (2026-12-23)** : suite rapide 69 PASS (64 + 5) ; `tests/test_prep_dialog.js` (5 tests).
   - Inclusion : `#include <../src/scripts/ImageSolver/ImageSolver.js>`, placé après `HOOCore.js`, car ses macros `VERSION` et `TITLE` remplaceraient ces mots dans la suite du code.
   - Contrôlée hors du connecteur, dans une instance PixInsight séparée (`-n=9`) : dialogue construit et exécuté sur l'empilement Seestar de SH2-142, 34 s, 2,245"/px, 4006 points de contrôle, solution présente sur le master. Une instance neuve n'a pas les bases Gaia configurées : il faut lui donner les réglages de l'instance habituelle.
   - `tests/tools/bundle.js` ignore l'include d'`ImageSolver.js`. Aucun `#define` sans valeur n'a été nécessaire.
@@ -65,6 +65,8 @@ Celle des chantiers précédents : test d'abord, suite rapide, un commit par ét
 - Master de SH2-142 produit par le script, puis HOO Composer en Classique : **jugé par l'utilisateur**.
 - README : installation, usage, réglages, bilan, limites. PDF : une section courte sur la préparation du master.
 - → **vérifier** : pages du PDF relues en image, suite rapide PASS. Statuts « Fait » dans la spec et le plan. Commit.
+
+- **Fait (2026-12-23)** : README en deux parties (HOO Prep, HOO Composer) ; PDF, section 10 sur HOO Prep, section 5 du Classique complétée (Hα faible, renfort automatique) ; figures par `tests/tools/figures_ngc_prep.js`. L'utilisateur a lancé HOO Prep puis HOO Composer depuis le menu sur trois cibles (NGC 6992, NGC 281, NGC 2264) : ses remarques ont porté sur le Classique seul, corrigé et validé ensuite.
 
 ## Risques et parades
 

@@ -1,6 +1,6 @@
 # HOO Prep : de l'empilement au master propre (spécification)
 
-Date : 2026-12-23. Statut : validée par l'utilisateur le 2026-12-23.
+Date : 2026-12-23. Statut : validée par l'utilisateur le 2026-12-23. **Fait** le 2026-12-23 (étapes 1 à 5 du plan).
 
 ## Contexte
 

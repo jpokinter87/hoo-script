@@ -1,7 +1,8 @@
-"""Génère docs/HOO_Composer.pdf : concept et opérations du HOO Composer, illustrés sur IC 405 et SH2-142.
+"""Génère docs/HOO_Composer.pdf : concept et opérations du HOO Composer, illustrés sur IC 405 et SH2-142,
+et préparation du master avec HOO Prep.
 
-Figures : docs/images/*.jpg, produites dans PixInsight par tests/tools/figures_ic405.js
-et tests/tools/figures_sh2142.js.
+Figures : docs/images/*.jpg, produites dans PixInsight par figures_ic405.js, figures_sh2142.js
+et figures_ngc_prep.js (tests/tools).
 Usage : python3 tests/tools/make_pdf.py
 """
 
@@ -82,8 +83,8 @@ class Doc(Report):
         gap = 4
         total = len(items) * width + (len(items) - 1) * gap
         x0 = (self.w - total) / 2
-        iw, ih = Image.open(os.path.join(IMG, items[0][0] + ".jpg")).size
-        h = width * ih / iw
+        sizes = [Image.open(os.path.join(IMG, n + ".jpg")).size for n, _ in items]
+        h = max(width * ih / iw for iw, ih in sizes)
         if self.get_y() + h + 12 > self.h - self.b_margin:
             self.add_page()
         y = self.get_y()
@@ -100,7 +101,7 @@ class Doc(Report):
 def build():
     pdf = Doc(
         title="HOO Composer",
-        subtitle="Concept et opérations",
+        subtitle="Concept et opérations, avec HOO Prep",
         header_text="HOO Composer — concept et opérations",
     )
     pdf.title_page(
@@ -112,7 +113,8 @@ def build():
             "l'autre après analyse de l'image. Ce document explique d'où viennent les deux canaux, "
             "pourquoi la chaîne est coupée en deux étages, puis détaille chaque opération, "
             "illustrée par les images intermédiaires réelles du script sur IC 405 (l'Étoile "
-            "flamboyante) et SH2-142 (le Sorcier)."
+            "flamboyante) et SH2-142 (le Sorcier). La section 10 présente HOO Prep, le script "
+            "compagnon qui prépare ce master à partir d'un empilement."
         ),
         extra_lines=[
             "Script PixInsight (PJSR), version 0.1.0",
@@ -196,7 +198,7 @@ def build():
     pdf.info_box(
         "Les figures qui suivent sont les images intermédiaires du script sur le master "
         "linéaire d'IC 405 (4318 × 7678 px), réduites 8 fois ; celles des § 5 et 7 "
-        "viennent du master de SH2-142 (1692 × 1692 px). Les images linéaires y sont étirées pour "
+        "viennent du master de SH2-142 (1692 × 1692 px), sauf mention contraire. Les images linéaires y sont étirées pour "
         "l'affichage seulement."
     )
 
@@ -430,7 +432,7 @@ def build():
         ["Réglage du dialogue", "Rôle", "Valeur"],
         [
             ["Mélange du Hα", "Part du Hα mêlée à l'OIII", "0,529"],
-            ["Renfort de l'OIII", "Règle le partage entre rouge et bleu", "1,45"],
+            ["Renfort de l'OIII", "Règle le partage entre rouge et bleu", "auto (§ 5.4)"],
             ["Point d'ombre", "Point noir propre à NBN", "1"],
             ["Réduction hautes lumières", "Retient les tons vifs", "1,25"],
             ["Luminosité", "Luminosité d'ensemble", "0,92"],
@@ -456,6 +458,12 @@ def build():
         "les tons faibles sont multipliés par 1 − 0,6·(1 − g). Les volutes s'effacent, la "
         "nébuleuse brillante ne change pas.",
     )
+    pdf.bold_bullet(
+        "Hα faible conservé :",
+        "cet assombrissement éteindrait aussi le Hα étendu. Là où le rouge dépasse nettement le "
+        "vert et le bleu avant NBN, il ne s'applique pas, et la saturation part de 3 au lieu "
+        "de 1 (réglage de 0 à 1, 1 par défaut).",
+    )
     pdf.bold_bullet("Ciel :", "piédestal bleu nuit, R 0,03, V 0,043, B 0,072.")
     pdf.ln(2)
     pdf.figures(
@@ -474,9 +482,58 @@ def build():
         ],
         width=66,
     )
+    pdf.figures(
+        [
+            ("22_ngc2264_sans_ha_faible", "NGC 2264, « Hα faible conservé » à 0"),
+            ("23_ngc2264_ha_faible", "NGC 2264, à 1 (défaut) : le Hα étendu reparaît"),
+        ],
+        width=58,
+    )
+    pdf.body(
+        "L'excès de rouge est mesuré avant NBN, et non après : dans les tons faibles, la teinte "
+        "rendue par NBN bascule d'un pixel à l'autre, ce qui donnait des bords déchiquetés. Si "
+        "le bord des nuages faibles paraît trop net, baisser le réglage vers 0,8."
+    )
+
+    pdf.h2("5.4 Le renfort automatique de l'OIII")
+    pdf.body(
+        "Un même renfort ne convient pas à toutes les cibles : celui de SH2-142 (1,45) donne trop "
+        "de bleu sur NGC 6992 et pas assez sur NGC 281. Le script le cherche donc pour chaque "
+        "image : sur une copie réduite à 480 px, il essaie plusieurs renforts par dichotomie, "
+        "jusqu'à retrouver l'équilibre de SH2-142."
+    )
+    pdf.code(
+        "équilibre = moyenne de (B − R) sur les pixels de luminance > 0,15      visé : 0,012\n"
+        "renfort cherché entre 1 et 1,7"
+    )
+    pdf.table(
+        ["Cible", "Renfort trouvé", "Effet par rapport à 1,45"],
+        [
+            ["NGC 281", "1,55", "cœur plus bleu"],
+            ["SH2-142", "1,44", "presque aucun"],
+            ["Sh2-132", "1,31", "un peu moins de bleu"],
+            ["NGC 6992", "1,28", "plus de rouge dans les filaments"],
+            ["NGC 2264", "1,13", "Hα plus présent, bleu resserré sur le cœur"],
+        ],
+        col_widths=[40, 40, 90],
+    )
+    pdf.figures(
+        [
+            ("24_ngc6992_renfort_fixe", "NGC 6992, renfort fixe de 1,45"),
+            ("25_ngc6992_renfort_auto", "NGC 6992, renfort automatique"),
+        ],
+        width=58,
+    )
+    pdf.body(
+        "La recherche prend environ une seconde et se fait avec les couleurs du préréglage : le "
+        "renfort ne dépend que de la cible, et les autres curseurs gardent leur effet. La valeur "
+        "trouvée s'affiche dans le curseur, grisé. Décocher « Renfort de l'OIII automatique » "
+        "rend la main, à partir de cette valeur."
+    )
     pdf.info_box(
-        "Chaque cible garde sa teinte propre. Pour un Hα plus orangé, comme AstroWizard le rend "
-        "sur Sh2-132, mettre « Teinte du Hα » à −5 (mode expert) et « Renfort de l'OIII » à 1,35."
+        "Ce renfort est un point de départ équilibré, pas un verdict : l'écart avec un réglage "
+        "fait à l'œil atteignait 0,15. Chaque cible garde aussi sa teinte propre. Pour un Hα plus "
+        "orangé, comme AstroWizard le rend sur Sh2-132, mettre « Teinte du Hα » à −5 (mode expert)."
     )
 
     # ------------------------------------------------------------------ 6
@@ -498,11 +555,6 @@ def build():
     pdf.figures(
         [
             ("12_hoo_orange_v3", "Résultat, préréglage Orange v3"),
-        ],
-        width=75,
-    )
-    pdf.figures(
-        [
             (
                 "14_detail_ae_aurigae",
                 (
@@ -510,9 +562,9 @@ def build():
                     "résolution réduits de moitié) : cœur OIII bleu-gris, "
                     "Hα orangé, étoiles naturelles"
                 ),
-            )
+            ),
         ],
-        width=105,
+        width=80,
     )
 
     # ------------------------------------------------------------------ 7
@@ -553,7 +605,10 @@ def build():
             ["IC 405, master", "0,163", "Orange v3"],
             ["SH2-142, master", "0,264", "Classique"],
             ["SH2-142, empilement brut", "0,212", "Classique, fond élevé signalé"],
+            ["NGC 281, master", "0,297", "Classique"],
             ["Sh2-132, master", "0,353", "Classique"],
+            ["NGC 2264, master", "0,425", "Classique"],
+            ["NGC 6992, master", "0,494", "Classique"],
         ],
         col_widths=[70, 30, 70],
     )
@@ -566,7 +621,7 @@ def build():
         "Si la médiane d'un canal dépasse 0,01, le dialogue signale un fond élevé : c'est le signe "
         "d'un empilement brut (0,029 au moins sur ceux mesurés, contre 0,002 au plus pour les "
         "masters nettoyés). Le script attend un master dont le gradient est retiré, passé par "
-        "SPCC, BXT et NXT. L'avertissement ne bloque rien."
+        "SPCC, BXT et NXT, comme ceux que produit HOO Prep (§ 10). L'avertissement ne bloque rien."
     )
 
     # ------------------------------------------------------------------ 8
@@ -589,7 +644,7 @@ def build():
     )
     pdf.bullet(
         "Le premier passage au Classique ajoute quelques secondes, le temps de préparer "
-        "l'entrée de NBN (§ 5.1)."
+        "l'entrée de NBN (§ 5.1) et de chercher le renfort de l'OIII (§ 5.4)."
     )
     pdf.bullet(
         "Le zoom (Ajusté, 1:4 à 4:1, molette, glisser) agit sur la copie réduite, sans "
@@ -623,14 +678,90 @@ def build():
     )
 
     # ------------------------------------------------------------------ 10
-    pdf.h1("10. Limites")
+    pdf.h1("10. Préparer le master : HOO Prep")
+    pdf.body(
+        "HOO Composer attend un master linéaire propre. HOO Prep le produit à partir d'un "
+        "empilement bibande déjà fait (WBPP, AstroWizard ou Seestar) : Script > Utilities > "
+        "HOOPrep, vérifier le filtre et le capteur, puis « Exécuter ». La chaîne se déroule d'une "
+        "traite sur une copie ; l'empilement n'est jamais modifié. Le résultat, <image>_master, "
+        "est à choisir ensuite dans HOO Composer."
+    )
+    pdf.h2("10.1 Les étapes")
+    pdf.table(
+        ["Étape", "Rôle", "Défaut"],
+        [
+            ["1. Recadrage *", "Retire les bords bruités ou vides", "automatique"],
+            ["2. Astrométrie", "Position exacte, nécessaire à SPCC", "en-tête + Gaia"],
+            ["3. Gradient *", "GradientCorrection", "réglages PixInsight"],
+            ["4. Piédestal", "Ciel de chaque canal ramené à", "0,002"],
+            ["5. SPCC", "Couleurs d'après les étoiles, bande étroite", "SV220, IMX585"],
+            ["6. Netteté *", "BlurXTerminator : étoiles ; nébuleuse", "0,4 ; 0,5"],
+            ["7. Bruit *", "NoiseXTerminator : intensité ; détail", "0,7 ; 0,15"],
+            ["8. Ciel neutre", "Même niveau de ciel en R, V et B", "—"],
+        ],
+        col_widths=[42, 84, 44],
+    )
+    pdf.body("* Étape que l'on peut décocher.")
+    pdf.figures(
+        [
+            ("26_prep_empilement", "Empilement AstroWizard de SH2-142 (365 poses)"),
+            ("27_prep_gradient", "Après recadrage et gradient"),
+            ("28_prep_spcc", "Après piédestal et SPCC"),
+            ("29_prep_master", "Master final : netteté, bruit, ciel neutre"),
+        ],
+        width=43,
+    )
+    pdf.body(
+        "Ces images sont linéaires ; l'étirement d'affichage, très poussé, exagère le fond. Le "
+        "recadrage compare le bruit de chaque bande du bord à celui de la même zone plus en "
+        "profondeur, et la retire au-delà de 1,3 fois. Le ciel est la médiane des 16 tuiles de "
+        "240 px les plus sombres."
+    )
+    pdf.h2("10.2 Le bilan")
+    pdf.body(
+        "Il s'affiche à la fin et reste dans la console. Exemple, sur l'empilement ci-dessus "
+        "(2160 px de large, 55 s) :"
+    )
+    pdf.table(
+        ["Ligne du bilan", "SH2-142", "À vérifier"],
+        [
+            ["Recadrage (px)", "32 / 56 / 72 / 0", "bords très abîmés si élevé"],
+            ["Échelle ; contrôle", "2,247\"/px ; 4092", "échelle attendue, points nombreux"],
+            ["Gradient retiré", "16 %", "avertissement au-delà de 50 %"],
+            ["Ciel final", "0,00072 (R, V, B)", "trois valeurs presque égales"],
+            ["Pixels écrêtés à 0", "0 %", "proche de 0 %"],
+        ],
+        col_widths=[48, 50, 72],
+    )
+    pdf.warning_box(
+        "Un gradient élevé signale des poses large bande mêlées aux poses bande étroite, un ciel "
+        "très inégal, ou une nébuleuse prise pour un gradient. Comparer alors avec un essai sans "
+        "cette étape."
+    )
+    pdf.h2("10.3 Besoins et limites")
+    pdf.bullet("PixInsight 1.9.5 et la base Gaia DR3/SP (astrométrie et SPCC).")
+    pdf.bullet("Sans BlurXTerminator ou NoiseXTerminator, l'étape correspondante est sautée.")
+    pdf.bullet(
+        "Position, focale et taille des pixels sont lues dans l'en-tête ; si l'une manque, le "
+        "groupe « Coordonnées » s'ouvre pour la saisir."
+    )
+    pdf.bullet(
+        "Ni tri des poses, ni empilement ; mosaïques non testées ; images bibande seulement."
+    )
+    pdf.bullet(
+        "Validation : sur Sh2-132, le ciel est identique à celui du master préparé à la main, et "
+        "les différences restent inférieures au bruit."
+    )
+
+    # ------------------------------------------------------------------ 11
+    pdf.h1("11. Limites de HOO Composer")
     pdf.bullet(
         "Entrée RGB couleur seulement : un Hα et un OIII mono séparés ne sont pas pris "
         "en charge."
     )
     pdf.bullet(
-        "Classique calibré sur deux cibles (SH2-142 et Sh2-132) ; seuils de l'analyse "
-        "provisoires."
+        "Classique calibré sur deux cibles (SH2-142 et Sh2-132), essayé sur trois autres ; "
+        "seuils de l'analyse provisoires."
     )
     pdf.bullet("Seuils automatiques faussés sur un champ sans ciel visible (voir § 3).")
     pdf.bullet(
@@ -657,15 +788,15 @@ VALIDATION = [
     ["Pixels écrêtés hors étoiles", "0 %", "0 %", "< 0,01 %"],
 ]
 
-# Mesures de tests/run_sh2142.js (2026-12-23, 28 s en pleine résolution).
+# Mesures de tests/run_sh2142.js (2026-12-23, 29 s en pleine résolution).
 VALIDATION_NBN = [
     ["Luminance du ciel", "0,062", "0,069", "± 0,010"],
-    ["Hα : teinte", "14,4°", "11,6°", "± 4°"],
-    ["Hα : saturation ; luminance", "0,34 ; 0,46", "0,35 ; 0,44", "± 0,07 ; ± 0,06"],
+    ["Hα : teinte", "14,3°", "11,6°", "± 4°"],
+    ["Hα : saturation ; luminance", "0,35 ; 0,42", "0,35 ; 0,44", "± 0,07 ; ± 0,06"],
     ["OIII : teinte", "212,3°", "213,5°", "± 6°"],
-    ["OIII : saturation ; luminance", "0,35 ; 0,57", "0,33 ; 0,52", "± 0,07 ; ± 0,06"],
-    ["Pixels blancs / rouges / bleus", "35/28/37 %", "32/31/37 %", "± 8 points"],
-    ["Pixels écrêtés hors étoiles", "0,092 %", "0 %", "< 0,1 %"],
+    ["OIII : saturation ; luminance", "0,34 ; 0,53", "0,33 ; 0,52", "± 0,07 ; ± 0,06"],
+    ["Pixels blancs / rouges / bleus", "34/33/32 %", "32/31/37 %", "± 8 points"],
+    ["Pixels écrêtés hors étoiles", "0,091 %", "0 %", "< 0,1 %"],
 ]
 
 if __name__ == "__main__":
