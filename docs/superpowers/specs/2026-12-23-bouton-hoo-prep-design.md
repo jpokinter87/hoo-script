@@ -1,6 +1,6 @@
 # Bouton « Préparer avec HOO Prep… » dans HOO Composer (spécification)
 
-Date : 2026-12-23. Statut : **à valider par l'utilisateur**.
+Date : 2026-12-23. Statut : validée par l'utilisateur le 2026-12-23. Plan : `docs/superpowers/plans/2026-12-23-bouton-hoo-prep-plan.md`.
 
 ## Contexte
 
