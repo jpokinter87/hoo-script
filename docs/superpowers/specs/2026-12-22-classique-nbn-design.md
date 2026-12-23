@@ -163,3 +163,13 @@ Rien ne change : l'étage B en mode NBN (une copie, NBN, courbes, LHE) doit rest
 **Teinte propre à la cible.** AstroWizard rend le Hα de SH2-132 plus orangé (24°) que celui de SH2-142 (12°). Le préréglage garde `hueHa` −15 ; pour SH2-132, `hueHa` −5 et `nbnO3Boost` 1,35 s'en approchent davantage.
 
 **Référence des tests.** `traités/starless.xisf` porte un historique ABE que PixInsight 1.9.5 refuse (trois alertes bloquantes à l'ouverture). Les tests lisent une copie aux pixels identiques, sans historique : `output/sh2-142_reference_starless_sans_historique.xisf`.
+
+## Correctif « Hα faible » (2026-12-23)
+
+**Défaut.** `dimFaint` et `satFaint` éteignaient aussi le Hα étendu : NGC 2264 presque noir, franges rouges de NGC 281 et de NGC 6992 perdues.
+
+**Correctif.** Réglage `keepHa` (0 à 1, 1 par défaut). Une carte `HOO.nbnKeepExpr` mesure l'excès du rouge sur le vert et le bleu, sur l'image au point noir, **avant** NBN : nulle à 0,01, pleine à 0,10. Là où elle vaut 1, `dimFaint` ne s'applique plus, et la saturation des tons rouges part de 3 (`HOO.NBN_SAT_HA`, sans dépasser `satC`) au lieu de `satFaint`.
+
+**Écarté.** La même carte tirée de la teinte à la sortie de NBN : cette teinte bascule d'un pixel à l'autre dans les tons faibles, d'où des bords déchiquetés.
+
+**Résultat.** `run_sh2142` dans ses tolérances : Hα L 0,42 (0,46 avant, référence 0,44), OIII L 0,53 (0,57 avant, référence 0,52), blanc/rouge/bleu 35/32/33 %, écrêté 0,090 %. Prototype (sans LHE) sur SH2-132 : part du champ nettement bleue (B − R > 0,08) 9,0 → 10,1 % ; les volutes restent éteintes.

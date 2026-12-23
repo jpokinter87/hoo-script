@@ -474,8 +474,8 @@ HOO.DEFAULTS_B = {
 
 // Réglages du mode NBN (« Classique »). Calibrés sur SH2-142 (2026-12-22), repris le 2026-12-23
 // avec SH2-132 (volutes bleues). SH2-142 en pleine résolution, mesures de tests/measure_hoo.js :
-// ciel L 0,062 (RGB 0,044/0,058/0,089), Hα 14,4° s 0,34 L 0,46, OIII 212,3° s 0,35 L 0,57,
-// blanc/rouge/bleu 35/28/37 %, contre 0,069 ; 11,6° 0,35 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 %
+// ciel L 0,062 (RGB 0,044/0,058/0,089), Hα 14,3° s 0,35 L 0,42, OIII 212,3° s 0,34 L 0,53,
+// blanc/rouge/bleu 35/32/33 %, contre 0,069 ; 11,6° 0,35 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 %
 // pour la référence. Leviers : nbnO3Boost règle la part
 // rouge/bleu ; nbnHaBlend lie les teintes du Hα et de l'OIII (gardé à la valeur d'AstroWizard),
 // d'où hueHa pour le Hα seul ; contrastC > 0 fait basculer la répartition vers le rouge.
@@ -490,6 +490,7 @@ HOO.DEFAULTS_NBN = {
    satC: 5, hueHa: -15,                    // saturation de la nébuleuse, rotation du Hα (°)
    satFaint: 1, satLo: 0.12, satHi: 0.5,   // saturation du fond, montée vers satC entre ces luminances
    dimFaint: 0.6,                          // assombrissement du fond (même transition que la saturation)
+   keepHa: 1,                              // part du Hα faible épargnée par satFaint et dimFaint
    satMax: 0.5,                            // plafond de (max − min)/max : pas d'aplats de bleu
    skyCR: 0.03, skyCG: 0.043, skyCB: 0.072 // piédestal du ciel ajouté après NBN (bleu nuit)
 };
@@ -571,10 +572,12 @@ HOO.LUMA = [0.2126, 0.7152, 0.0722];
 //     [0 ; 0,99]. La teinte est gardée, rien n'est écrêté ;
 //  3. tons faibles multipliés par 1 − dimFaint, avec la même transition : les volutes
 //     s'effacent sans que la nébuleuse brillante change ;
+//     idKeep (HOO.nbnKeepExpr, facultatif) épargne le Hα faible : dimFaint y est réduit d'autant,
+//     et la saturation des tons rouges y part de NBN_SAT_HA au lieu de satFaint ;
 //  4. piédestal du ciel : sky + (1 − sky)·x.
 HOO.NBN_COLOR_SYMBOLS = "w,hR,hG,hB,mm,hx,hn,k,g,sg";
-HOO.nbnColorExprs = function (p) {
-   var n = HOO.num;
+HOO.nbnColorExprs = function (p, idKeep) {
+   var n = HOO.num, keep = idKeep || "0";
    var th = p.hueHa * Math.PI / 180;
    var c = Math.cos(th), k = (1 - c) / 3, q = Math.sin(th) / Math.sqrt(3);
    var d = n(c + k), m = n(k - q), P = n(k + q);
@@ -590,13 +593,25 @@ HOO.nbnColorExprs = function (p) {
       "g = min(1, max(0, (" + n(HOO.LUMA[0]) + "*$T[0] + " + n(HOO.LUMA[1]) + "*$T[1] + " + n(HOO.LUMA[2]) +
       "*$T[2] - " + n(p.satLo) + ")/" + n(Math.max(p.satHi - p.satLo, HOO.EPS)) + "));\n" +
       "g = g*g*(3 - 2*g);\n" +
-      "sg = " + n(p.satFaint) + " + " + n(p.satC - p.satFaint) + "*g;\n" +
+      "sg = " + n(p.satFaint) + " + " + n(Math.max(0, Math.min(HOO.NBN_SAT_HA, p.satC) - p.satFaint)) + "*w*" + keep + ";\n" +
+      "sg = sg + (" + n(p.satC) + " - sg)*g;\n" +
       "k = min(sg, max(0, 0.99 - mm)/max(hx - mm, 0.000001), " +
       n(p.satMax) + "*mm/max(hx - hn - " + n(p.satMax) + "*(hx - mm), 0.000001));\n";
    var sky = [p.skyCR, p.skyCG, p.skyCB], e = [];
    for (var j = 0; j < 3; j++)
-      e.push(head + n(sky[j]) + " + " + n(1 - sky[j]) + "*(1 - " + n(p.dimFaint) + "*(1 - g))*(mm + k*(" + H[j] + " - mm))");
+      e.push(head + n(sky[j]) + " + " + n(1 - sky[j]) + "*(1 - " + n(p.dimFaint) + "*(1 - " + keep + ")*(1 - g))*(mm + k*(" + H[j] + " - mm))");
    return e;
+};
+
+// Saturation de départ du Hα faible épargné (sans dépasser satC).
+HOO.NBN_SAT_HA = 3;
+
+// Carte du Hα faible à épargner, sur l'image au point noir, avant NBN : excès du rouge sur le vert
+// et le bleu, nul au ciel (0,01) et plein à 0,10, transition douce. Mesuré après NBN, dont la
+// teinte bascule d'un pixel à l'autre dans les tons faibles, il donnerait des bords déchiquetés.
+HOO.nbnKeepExpr = function (keepHa) {
+   var f = "min(1, max(0, ($T[0] - max($T[1], $T[2]) - 0.01)/0.09))";
+   return HOO.num(keepHa) + "*" + f + "^2*(3 - 2*" + f + ")";
 };
 
 // Dispersion maximale admise pour le ciel dans le point noir du mode NBN. Sur un champ rempli de
@@ -612,7 +627,7 @@ HOO.NBN_SKY_S_MAX = 0.03;
 HOO.stageBNbn = function (ch, p) {
    var n = HOO.num;
    var src = HOO.nbnInput(ch, p);
-   var lw = null, out = null;
+   var lw = null, out = null, keepW = null;
    try {
       lw = HOO.newImage(src.mainView,
          n(HOO.LUMA[0]) + "*$T[0] + " + n(HOO.LUMA[1]) + "*$T[1] + " + n(HOO.LUMA[2]) + "*$T[2]", "L", 2);
@@ -629,6 +644,7 @@ HOO.stageBNbn = function (ch, p) {
          ex.push(p.contrastC ? x + " + " + n(p.contrastC) + "*" + x + "*(1 - " + x + ")*(2*" + x + " - 1)" : x);
       }
       HOO.applyRGB(out.mainView, ex, "", "point noir du mode NBN");
+      if (p.keepHa) keepW = HOO.newImage(out.mainView, HOO.nbnKeepExpr(p.keepHa), "Hk", 2);
 
       // 2. NarrowbandNormalization, palette HOO, luminosité sur Off.
       var N = new NarrowbandNormalization;
@@ -649,7 +665,7 @@ HOO.stageBNbn = function (ch, p) {
 
       // 3. Teinte du Hα, saturation et ciel.
       if (p.hueHa || p.satC !== 1 || p.satFaint !== 1 || p.satMax < 1 || p.dimFaint || p.skyCR || p.skyCG || p.skyCB) {
-         HOO.applyRGB(out.mainView, HOO.nbnColorExprs(p), HOO.NBN_COLOR_SYMBOLS, "couleur du mode NBN");
+         HOO.applyRGB(out.mainView, HOO.nbnColorExprs(p, keepW && keepW.mainView.id), HOO.NBN_COLOR_SYMBOLS, "couleur du mode NBN");
       }
 
       // 4. Contraste local, rayons mis à l'échelle de l'aperçu.
@@ -662,6 +678,7 @@ HOO.stageBNbn = function (ch, p) {
       throw e2;
    } finally {
       if (lw && !lw.isNull) lw.forceClose();
+      if (keepW && !keepW.isNull) keepW.forceClose();
    }
 };
 
@@ -1079,6 +1096,7 @@ HOO.PARAMS = [
    { group: "K", key: "satC", label: "Saturation de la nébuleuse", min: 0, max: 8, prec: 2, simple: true, modes: ["nbn"] },
    { group: "K", key: "satFaint", label: "Saturation du fond", min: 0, max: 8, prec: 2, simple: true, modes: ["nbn"] },
    { group: "K", key: "dimFaint", label: "Assombrissement du fond", min: 0, max: 1, prec: 2, simple: true, modes: ["nbn"] },
+   { group: "K", key: "keepHa", label: "Hα faible conservé", min: 0, max: 1, prec: 2, simple: true, modes: ["nbn"] },
    { group: "K", key: "satLo", label: "Fond : jusqu'à la luminance", min: 0, max: 1, prec: 2, modes: ["nbn"] },
    { group: "K", key: "satHi", label: "Nébuleuse : dès la luminance", min: 0, max: 1, prec: 2, modes: ["nbn"] },
    { group: "K", key: "satMax", label: "Saturation maximale", min: 0.1, max: 1, prec: 2, simple: true, modes: ["nbn"] },

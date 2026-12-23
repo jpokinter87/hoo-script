@@ -291,11 +291,30 @@ function test_nbn_dim_faint() {
    return pass("NBN : tons faibles assombris");
 }
 
+// keepHa épargne le Hα faible (rouge en excès avant NBN), pas les volutes bleues ni le ciel.
+function test_nbn_keep_ha() {
+   function lum(c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+   function patch(rgb, keep) {
+      return composeNbn({ keepHa: keep }, function (x, y) {
+         return x > 20 && x < 44 && y > 42 && y < 58 ? rgb : [NBN_BG, NBN_BG, NBN_BG];
+      }).bg;
+   }
+   var red = [0.24, 0.13, 0.13], blue = [0.12, 0.2, 0.2], grey = [NBN_BG, NBN_BG, NBN_BG];
+   var r0 = patch(red, 0), r1 = patch(red, 1), rh = patch(red, 0.5);
+   assertTrue(lum(r1) > lum(r0) + 0.01, "NBN : Hα faible plus clair (" + lum(r0).toFixed(3) + " → " + lum(r1).toFixed(3) + ")");
+   assertTrue(lum(rh) > lum(r0) && lum(rh) < lum(r1), "NBN : keepHa progressif");
+   [blue, grey].forEach(function (c) {
+      var a = patch(c, 0), b = patch(c, 1);
+      for (var i = 0; i < 3; i++) assertNear(b[i], a[i], 1e-5, "NBN : keepHa sans effet hors du Hα, canal " + i);
+   });
+   return pass("NBN : Hα faible conservé (L " + lum(r0).toFixed(3) + " → " + lum(r1).toFixed(3) + ")");
+}
+
 function test_stageB() {
    var before = openWindowIds().length;
    var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs(),
       test_nbn_colors(), test_nbn_sky(), test_nbn_hue(), test_nbn_hue_pale(), test_nbn_sat_gamut(),
-      test_nbn_tinted_sky(), test_nbn_sky_spread(), test_nbn_sat_faint(), test_nbn_sat_max(), test_nbn_dim_faint()];
+      test_nbn_tinted_sky(), test_nbn_sky_spread(), test_nbn_sat_faint(), test_nbn_sat_max(), test_nbn_dim_faint(), test_nbn_keep_ha()];
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
    return r.join("\n");
 }

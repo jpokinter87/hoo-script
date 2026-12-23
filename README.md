@@ -90,6 +90,7 @@ réglages affichés dépendent du préréglage.
 | Luminosité | Luminosité d'ensemble |
 | Saturation de la nébuleuse / du fond | Couleur des zones brillantes / des zones faibles |
 | Assombrissement du fond | Plus grand : volutes faibles plus discrètes ; 0 = aucun |
+| Hα faible conservé | Plus grand : le Hα étendu échappe à l'assombrissement ; 0 = assombri comme le reste |
 | Saturation maximale | Plafond, contre les aplats de couleur |
 
 | Commun aux deux (niveau simplifié) | Effet |
