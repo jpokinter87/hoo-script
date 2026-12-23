@@ -3,7 +3,9 @@
 // Inclure avant : calib_ic405.js (hueDeg, quantile).
 
 var SH2142_DIR = "/media/data_nvme/Seestar/S50_Pro/SH2-142 (Wizard Nebula)/";
-var SH2142_REF_STARLESS = SH2142_DIR + "traités/starless.xisf";
+// Copie de traités/starless.xisf (pixels identiques) sans l'historique d'AstroWizard : ses réglages
+// ABE, inconnus de PixInsight 1.9.5, ouvraient trois alertes bloquantes à chaque ouverture.
+var SH2142_REF_STARLESS = SH2142_DIR + "output/sh2-142_reference_starless_sans_historique.xisf";
 var SH2142_REF_JPEG = SH2142_DIR + "traités/SH2-142_S50Pro_6H05_PI.jpg";
 var SH2142_MASTER = SH2142_DIR + "output/sh2-142_crop_gc_spcc_bxt_nxt_linear.xisf";
 

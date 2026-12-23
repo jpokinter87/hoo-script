@@ -138,3 +138,28 @@ Rien ne change : l'étage B en mode NBN (une copie, NBN, courbes, LHE) doit rest
 5. **`contrastC` gardé à 0.** À 0,3–0,5, la répartition bascule vers le rouge (47–54 % de rouge, 13–19 % de bleu). L'utilisateur juge d'ailleurs la référence un peu trop contrastée, au point de manger les volutes faibles.
 6. **Valeurs retenues** : `kNc` −2,5, `nbnO3Boost` 1,5, `nbnBrightness` 0,92, `satC` 4, `hueHa` −15, ciel 0,005/0,015/0,045, `nxtRGB` 0,9 (comme AstroWizard ; sans effet sur les mesures, moins de marbrure). Les modes de mélange 2 et 3 de NBN donnent du magenta et du violet : écartés.
 7. **Résultat en pleine résolution** (`run_sh2142`, 29 s) : ciel L 0,065 (RGB 0,043/0,057/0,091) ; Hα 13,9°, s 0,35, L 0,39 ; OIII 213,3°, s 0,33, L 0,49 ; 36/29/35 % ; écrêtage 0,086 %. Toutes les tolérances sont tenues.
+
+## Correctif « volutes bleues » (2026-12-23)
+
+**Défaut.** Sur SH2-132, le Classique couvre le fond d'un bleu saturé, là où AstroWizard donne un ciel sombre et neutre. Le même défaut, plus discret, se voyait autour de SH2-142.
+
+**Base de comparaison.** Master refait depuis les poses : 397 poses en bande étroite (SV220), sans celles du 2026-09-16, qui sont en large bande malgré le même en-tête `FILTER = IRCUT`. L'empilement d'AstroWizard mélange les deux : il sert de repère de style, pas de mesure exacte.
+
+**Causes.**
+1. Après l'étirement lié, le fond n'est pas forcément neutre. Un point noir commun laisse du cyan, que NBN rend bleu.
+2. `s_L` mesure la nébuleuse quand elle remplit le champ : le point noir tombait trop bas.
+3. `satC` s'appliquait autant au fond qu'à la nébuleuse.
+4. Les tons faibles étaient trop clairs. Par rapport à AstroWizard, le ciel et le cœur étaient proches, mais les volutes sortaient à 0,20 contre 0,13. Ni le point noir ni `contrastC` ne corrigent cela seuls : ils déplacent aussi le ciel ou le cœur.
+
+**Correctif.**
+1. Point noir décalé par canal de `m_c − m_L`.
+2. `s_L` borné à `HOO.NBN_SKY_S_MAX` = 0,03 (sans effet sur SH2-142).
+3. Saturation montant de `satFaint` (1) à `satC` (5) entre les luminances `satLo` (0,12) et `satHi` (0,5), et plafonnée à `satMax` (0,5).
+4. `dimFaint` (0,6) : les tons faibles sont multipliés par `1 − dimFaint`, avec la même transition. La nébuleuse brillante est intacte.
+5. Réglages repris en conséquence : piédestal du ciel 0,03/0,043/0,072, `nbnO3Boost` 1,45, `nbnHighlight` 1,25 (marge contre l'écrêtage).
+
+**Résultat.** `run_sh2142` reste dans toutes ses tolérances : ciel 0,062, Hα 14,4° s 0,34 L 0,46, OIII 212,3° s 0,35 L 0,57, blanc/rouge/bleu 35/28/37 %, écrêté 0,092 %. Sur SH2-132 (essais à l'échelle de l'aperçu, réglages voisins), la corrélation de luminance avec AstroWizard passe de 0,91 à environ 0,95. Les filaments bleus en bas à droite sont de vrais signaux, visibles aussi chez AstroWizard : ils sont gardés.
+
+**Teinte propre à la cible.** AstroWizard rend le Hα de SH2-132 plus orangé (24°) que celui de SH2-142 (12°). Le préréglage garde `hueHa` −15 ; pour SH2-132, `hueHa` −5 et `nbnO3Boost` 1,35 s'en approchent davantage.
+
+**Référence des tests.** `traités/starless.xisf` porte un historique ABE que PixInsight 1.9.5 refuse (trois alertes bloquantes à l'ouverture). Les tests lisent une copie aux pixels identiques, sans historique : `output/sh2-142_reference_starless_sans_historique.xisf`.

@@ -114,11 +114,11 @@ function simpleKeys(method) {
    return { num: num.sort().join(","), bools: bools.join(",") };
 }
 
-// Niveau simplifié : 8 réglages numériques par mode (spécifications), plus keepStarless.
+// Niveau simplifié : 8 réglages numériques (formules) ou 12 (NBN), plus keepStarless.
 function test_simpleLevel() {
    var f = simpleKeys("formulas"), n = simpleKeys("nbn");
    var expF = ["gammaHa", "gammaO", "kN", "b", "lhe1Amount", "lhe2Amount", "starsF", "starsSat"];
-   var expN = ["nbnO3Boost", "nbnHaBlend", "nbnBrightness", "kNc", "satC", "lhe1Amount", "lhe2Amount",
+   var expN = ["nbnO3Boost", "nbnHaBlend", "nbnBrightness", "kNc", "satC", "satFaint", "dimFaint", "satMax", "lhe1Amount", "lhe2Amount",
       "starsF", "starsSat"];
    assertTrue(f.num === expF.sort().join(","), "simplifié, formules : " + f.num);
    assertTrue(n.num === expN.sort().join(","), "simplifié, NBN : " + n.num);
@@ -158,7 +158,7 @@ function test_paramModes() {
       assertTrue(!HOO.paramInMode(byKey[k], "nbn"), "canal Hα/OIII masqué en NBN : " + k);
    });
    ["nbnTarget", "nxtRGB", "nbnBlendMode", "nbnHaBlend", "nbnO3Boost", "nbnShadowpoint", "nbnHighlight",
-      "nbnBrightness", "nbnScnr", "contrastC", "satC", "hueHa", "skyCR", "skyCG", "skyCB", "kNc"].forEach(function (k) {
+      "nbnBrightness", "nbnScnr", "contrastC", "satC", "satFaint", "dimFaint", "satLo", "satHi", "satMax", "hueHa", "skyCR", "skyCG", "skyCB", "kNc"].forEach(function (k) {
       assertTrue(byKey[k] !== undefined, "réglage NBN dans le dialogue : " + k);
    });
    assertTrue(HOO.thresholdNames("nbn").join(",") === "noirC", "seuil du mode NBN");

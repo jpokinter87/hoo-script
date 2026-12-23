@@ -120,7 +120,8 @@ function hueOf(v) {
 // 64 × 64 px : lignes 0–11 « Hα » (R fort), 12–23 « OIII » (G = B forts), 24–63 fond gris
 // (62,5 % de l'image : il fait la médiane de la luminance, avec un MAD nul).
 var NBN_BG = 0.1;
-function nbnRGBWindow() {
+// bg(x, y) : fond [R, G, B] facultatif, à la place du fond gris uniforme NBN_BG.
+function nbnRGBWindow(bg) {
    var S = 64;
    var w = new ImageWindow(S, S, 3, 32, true, true, HOO.uid("test_RGB"));
    var zone = [[0.6, 0.12, 0.12], [0.15, 0.5, 0.5], [NBN_BG, NBN_BG, NBN_BG]];
@@ -129,7 +130,7 @@ function nbnRGBWindow() {
       var a = new Float32Array(S * S);
       for (var y = 0; y < S; y++)
          for (var x = 0; x < S; x++)
-            a[y * S + x] = zone[y < 12 ? 0 : (y < 24 ? 1 : 2)][c];
+            a[y * S + x] = y >= 24 && bg ? bg(x, y)[c] : zone[y < 12 ? 0 : (y < 24 ? 1 : 2)][c];
       w.mainView.image.setSamples(a, new Rect(0, 0, S, S), c);
    }
    w.mainView.endProcess();
@@ -142,8 +143,8 @@ function nbnAt(w, y) {
 }
 
 // Compose en mode NBN ; rend { ha, o3, bg, noirC } (couleurs au centre de chaque zone).
-function composeNbn(extra) {
-   var ch = { RGB_st: nbnRGBWindow(), RGB_stKey: HOO.PRESETS.classic.nbnTarget };
+function composeNbn(extra, bg) {
+   var ch = { RGB_st: nbnRGBWindow(bg), RGB_stKey: HOO.PRESETS.classic.nbnTarget };
    var out = null;
    try {
       var p = HOO.withDefaults({ nxtRGB: 0, lhe1: false, lhe2: false }, HOO.PRESETS.classic);
@@ -190,7 +191,8 @@ function nbnColorOnly(rgb, extra) {
          w.mainView.image.setSamples(a, new Rect(0, 0, 8, 8), c);
       }
       w.mainView.endProcess();
-      var e = HOO.nbnColorExprs(HOO.withDefaults(extra, { hueHa: 0, satC: 1, skyCR: 0, skyCG: 0, skyCB: 0 }));
+      var e = HOO.nbnColorExprs(HOO.withDefaults(extra, { hueHa: 0, satC: 1, skyCR: 0, skyCG: 0, skyCB: 0,
+         satFaint: 1, satLo: 0, satHi: 0.001, satMax: 1, dimFaint: 0 }));
       var pm = new PixelMath;
       pm.useSingleExpression = false;
       pm.expression = e[0]; pm.expression1 = e[1]; pm.expression2 = e[2];
@@ -227,21 +229,73 @@ function test_nbn_sat_gamut() {
 }
 
 function test_nbn_hue() {
-   var a = composeNbn({ hueHa: 0, satC: 1 }), b = composeNbn({ hueHa: 5, satC: 1 });
+   var a = composeNbn({ hueHa: 0, satC: 1, satMax: 1 }), b = composeNbn({ hueHa: 5, satC: 1, satMax: 1 });
    var d = hueOf(b.ha) - hueOf(a.ha);
    if (d > 180) d -= 360;
    if (d < -180) d += 360;
    assertNear(d, 5, 1.5, "NBN : hueHa +5 décale la teinte du Hα");
    assertNear(hueOf(b.o3), hueOf(a.o3), 1, "NBN : hueHa ne touche pas l'OIII");
-   var s = composeNbn({ hueHa: 0, satC: 1.5 });
+   var s = composeNbn({ hueHa: 0, satC: 1.5, satMax: 1 });
    assertTrue(s.ha[0] - s.ha[2] > a.ha[0] - a.ha[2], "NBN : satC > 1 sature davantage");
    return pass("NBN : teinte et saturation (Δ " + d.toFixed(2) + "°)");
+}
+
+// Fond cyan (R plus bas que V et B), comme l'entrée de SH2-132 : le ciel doit sortir neutre.
+function test_nbn_tinted_sky() {
+   var r = composeNbn({ kNc: 0, skyCR: 0, skyCG: 0, skyCB: 0 }, function () { return [0.06, 0.12, 0.12]; });
+   var chroma = Math.max(r.bg[0], r.bg[1], r.bg[2]) - Math.min(r.bg[0], r.bg[1], r.bg[2]);
+   assertTrue(chroma < 0.002, "NBN : un fond cyan ne bleuit pas le ciel (" + r.bg.join("/") + ")");
+   return pass("NBN : fond teinté neutralisé (chroma " + chroma.toFixed(4) + ")");
+}
+
+// Champ rempli de nébulosité : s_L mesure la nébuleuse, pas le ciel. Il est borné à NBN_SKY_S_MAX.
+function test_nbn_sky_spread() {
+   var r = composeNbn({ kNc: -2.5 }, function (x) { var v = 0.2 + 0.3 * x / 63; return [v, v, v]; });
+   var ch = { RGB_st: nbnRGBWindow(function (x) { var v = 0.2 + 0.3 * x / 63; return [v, v, v]; }) }, m;
+   try { m = composeNbnLumaStats(ch.RGB_st); } finally { HOO.disposeChannels(ch); }
+   assertTrue(m.s > 0.06, "NBN : image de test assez dispersée (s_L " + m.s + ")");
+   assertNear(r.noirC, m.m - 2.5 * 0.03, 1e-3, "NBN : dispersion bornée dans le point noir");
+   return pass("NBN : point noir d'un champ rempli");
+}
+
+function composeNbnLumaStats(w) {
+   var l = HOO.newImage(w.mainView, "0.2126*$T[0] + 0.7152*$T[1] + 0.0722*$T[2]", "tL", 2);
+   try { return HOO.robustStats(l.mainView.image); } finally { l.forceClose(); }
+}
+
+function test_nbn_sat_faint() {
+   var o = { satC: 4, satFaint: 1, satLo: 0.12, satHi: 0.38 };
+   var faint = [0.07, 0.09, 0.10], bright = [0.45, 0.50, 0.52];
+   var f = nbnColorOnly(faint, o), b = nbnColorOnly(bright, o);
+   for (var c = 0; c < 3; c++) assertNear(f[c], faint[c], 1e-4, "NBN : le fond faible n'est pas saturé, canal " + c);
+   assertNear(b[2] - b[0], 4 * (bright[2] - bright[0]), 1e-3, "NBN : la nébuleuse brillante reçoit satC en entier");
+   return pass("NBN : saturation selon le signal");
+}
+
+function test_nbn_sat_max() {
+   var c = [0.20, 0.35, 0.45], o = nbnColorOnly(c, { satC: 4, satMax: 0.5 });
+   assertNear((o[2] - o[0]) / o[2], 0.5, 1e-3, "NBN : saturation plafonnée à satMax (" + o.join("/") + ")");
+   assertNear(hueOf(o), hueOf(c), 0.5, "NBN : satMax garde la teinte");
+   return pass("NBN : saturation plafonnée");
+}
+
+// dimFaint assombrit les tons faibles sans changer leur teinte ni toucher à la nébuleuse brillante.
+function test_nbn_dim_faint() {
+   var o = { dimFaint: 0.6, satLo: 0.12, satHi: 0.38 };
+   var faint = [0.07, 0.09, 0.10], bright = [0.45, 0.50, 0.52];
+   var f = nbnColorOnly(faint, o), b = nbnColorOnly(bright, o);
+   for (var c = 0; c < 3; c++) {
+      assertNear(f[c], 0.4 * faint[c], 1e-4, "NBN : le fond faible est assombri, canal " + c);
+      assertNear(b[c], bright[c], 1e-4, "NBN : la nébuleuse brillante est intacte, canal " + c);
+   }
+   return pass("NBN : tons faibles assombris");
 }
 
 function test_stageB() {
    var before = openWindowIds().length;
    var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs(),
-      test_nbn_colors(), test_nbn_sky(), test_nbn_hue(), test_nbn_hue_pale(), test_nbn_sat_gamut()];
+      test_nbn_colors(), test_nbn_sky(), test_nbn_hue(), test_nbn_hue_pale(), test_nbn_sat_gamut(),
+      test_nbn_tinted_sky(), test_nbn_sky_spread(), test_nbn_sat_faint(), test_nbn_sat_max(), test_nbn_dim_faint()];
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
    return r.join("\n");
 }
