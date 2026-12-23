@@ -47,6 +47,43 @@ function checkNbnInput(ch, info) {
    assertTrue(openWindowIds().length === opened + 2, "entrée NBN : toujours deux vues ajoutées");
 }
 
+// L'aperçu (bin > 1) doit avoir la luminosité du calcul complet : l'étirement lié prend son point
+// noir au pixel minimum, que la réduction remonte ; il doit donc être fait avant elle.
+function test_nbnInputBin() {
+   var S = 512, m = [];
+   var lin = new ImageWindow(S, S, 3, 32, true, true, "hoo_test_nbnbin");
+   try {
+      var seed = 12345;
+      function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+      var a = new Float32Array(S * S), r = new Rect(0, 0, S, S);
+      lin.mainView.beginProcess(UndoFlag.NoSwapFile);
+      for (var c = 0; c < 3; c++) {
+         for (var i = 0; i < a.length; i++) {
+            var x = (i % S - S / 2) / 60, y = (Math.floor(i / S) - S / 2) / 60;
+            var g = Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+            a[i] = 0.0008 + 0.0004 * Math.exp(-(x * x + y * y) / 2) + 0.00005 * g;
+         }
+         lin.mainView.image.setSamples(a, r, c);
+      }
+      lin.mainView.endProcess();
+      [1, 4].forEach(function (bin) {
+         var ch = { RGB_lin: HOO.newImage(lin.mainView, "$T", "RGB_lin", 0), bin: bin };
+         try {
+            var img = HOO.nbnInput(ch, { nxtRGB: 0, nbnTarget: 0.15 }).mainView.image, s = S / bin;
+            assertTrue(img.width === s, "entrée NBN réduite " + bin + " fois");
+            // Moyenne, et non médiane : la réduction la conserve malgré le bruit.
+            m.push(img.mean(new Rect(0.4375 * s, 0.4375 * s, 0.5625 * s, 0.5625 * s), 1, 1));
+         } finally {
+            HOO.disposeChannels(ch);
+         }
+      });
+   } finally {
+      lin.forceClose();
+   }
+   assertNear(m[1], m[0], 0.002, "nébuleuse aussi claire dans l'aperçu qu'au complet");
+   return pass("nbnInput, aperçu fidèle") + " (" + m[0].toFixed(3) + " / " + m[1].toFixed(3) + ")";
+}
+
 // Étirement lié (synthétique 32 × 32) : lignes 0–3 sombres (0,004), 4–27 fond gris (0,02),
 // 28–31 zone rouge. Le fond va à la cible avant normalisation par le maximum.
 function test_stretchLinked() {
@@ -137,5 +174,5 @@ function test_stageA() {
       crop.forceClose();
    }
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
-   return pass("stageA") + " (" + info.join(" ; ") + ")\n" + test_stretchLinked();
+   return pass("stageA") + " (" + info.join(" ; ") + ")\n" + test_stretchLinked() + "\n" + test_nbnInputBin();
 }

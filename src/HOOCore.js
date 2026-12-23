@@ -404,8 +404,9 @@ HOO.stretchLinked = function (view, target) {
 HOO.NBN_K_CURVE = [[0, 0], [0.075, 0.075], [0.15, 0.15], [0.3625, 0.58403], [0.7875, 0.9351], [1, 1]];
 
 // Entrée du mode NBN, calculée au premier besoin et gardée dans ch :
-// - RGB_st : RGB_lin passée dans SXT (mode linéaire), réduite comme les canaux, étirée par
-//   HOO.stretchLinked (p.nbnTarget) puis par la courbe K ; refaite si nbnTarget change ;
+// - RGB_st : RGB_lin passée dans SXT (mode linéaire), étirée par HOO.stretchLinked
+//   (p.nbnTarget) puis par la courbe K, enfin réduite comme les canaux ; refaite si nbnTarget
+//   change ;
 // - RGB_n : RGB_st débruitée par NXT (p.nxtRGB) ; refaite si nxtRGB change.
 // Le mode formules ne paie rien de tout cela, et changer de préréglage ne relance pas l'étage A.
 HOO.nbnInput = function (ch, p) {
@@ -416,13 +417,15 @@ HOO.nbnInput = function (ch, p) {
       var st = HOO.newImage(ch.RGB_lin.mainView, "$T", "RGB_st", 0);
       try {
          HOO.removeStars(st.mainView, false, true);
-         HOO.binWindow(st, ch.bin || 1);
          HOO.stretchLinked(st.mainView, p.nbnTarget);
          var C = new CurvesTransformation;
          C.K = HOO.NBN_K_CURVE;
          HOO.checkAbort();
          if (!C.executeOn(st.mainView, false))
             throw new Error("CurvesTransformation (courbe K) a échoué.");
+         // Après l'étirement, comme à l'étage A : la réduction change le minimum et le maximum
+         // des pixels, dont il dépend ; faite avant, elle rendait l'aperçu trop clair.
+         HOO.binWindow(st, ch.bin || 1);
       } catch (e) {
          st.forceClose();
          throw e;
