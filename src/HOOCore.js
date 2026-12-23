@@ -1047,7 +1047,7 @@ HOO.analyzeTarget = function (srcView, step) {
 
    var r = {
       background: background, nebulaPct: 100 * count / n,
-      oRatio: null, oShare: null, suggestion: null, confidence: null, warnings: []
+      oRatio: null, oShare: null, suggestion: null, confidence: null, rawStack: false, warnings: []
    };
    if (r.nebulaPct < A.minNebulaPct)
       r.warnings.push("Trop peu de nébuleuse détectée (gradient, mosaïque, champ rempli ou cible faible) : choisissez à l'œil.");
@@ -1058,7 +1058,8 @@ HOO.analyzeTarget = function (srcView, step) {
       r.confidence = r.oRatio <= A.orangeMax || r.oRatio >= A.classicMin ? "nette" : "faible";
    }
    var maxBg = Math.max(background[0], background[1], background[2]);
-   if (maxBg > A.maxBackground)
+   r.rawStack = maxBg > A.maxBackground;
+   if (r.rawStack)
       r.warnings.push("Fond élevé (médiane " + maxBg.toFixed(3).replace(".", ",") +
          ") : empilement brut ? Le script attend un master nettoyé (gradient, SPCC, BXT, NXT).");
    return r;

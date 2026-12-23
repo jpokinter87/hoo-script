@@ -1,6 +1,6 @@
 // Préprocesseur minimal (node) : produit une version de HOOComposer.js ou HOOPrep.js que run_pjsr accepte,
-// pour tester le dialogue sans l'afficher. Gère #include "fichier local" et #define
-// (constantes) ; ignore #engine et #feature-*. L'appel final « main(); » est retiré.
+// pour tester le dialogue sans l'afficher. Gère #include "fichier local", #define
+// (constantes) et #undef ; ignore #engine et #feature-*. L'appel final « main(); » est retiré.
 // Usage : node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js
 "use strict";
 const fs = require("fs");
@@ -25,6 +25,8 @@ function processFile(file) {
       if (dir === "define") {
          const d = rest.match(/^(\w+)\s+(.*?)\s*$/);
          defines.set(d[1], d[2]);
+      } else if (dir === "undef") {
+         defines.delete(rest.trim());
       } else if (dir === "include" && rest.startsWith("\"")) {
          out.push(...processFile(path.join(path.dirname(file), rest.trim().slice(1, -1))));
       } else if (dir === "include" && rest.includes("ImageSolver.js")) {

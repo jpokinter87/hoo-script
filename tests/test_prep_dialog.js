@@ -1,5 +1,5 @@
-// Test du dialogue de HOO Prep sans l'afficher : il travaille sur le bundle de HOOPrep.js
-// (node tests/tools/bundle.js src/HOOPrep.js tests/build/HOOPrep.bundle.js).
+// Test du dialogue de HOO Prep sans l'afficher : il travaille sur le bundle de HOOComposer.js, qui le contient
+// (node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js).
 // Inclure avant : assert.js, le bundle, fixtures.js, test_stats.js, test_prep.js, test_dialog.js (runAndClose).
 // Les réglages vont sous un préfixe de test, effacé à la fin.
 

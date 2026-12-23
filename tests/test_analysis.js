@@ -73,6 +73,10 @@ function test_analysis_background() {
    assertTrue(a.suggestion === "classic" && a.confidence === "nette", "conseil inchangé");
    assertTrue(a.warnings.length === 1 && a.warnings[0].indexOf("Fond élevé (médiane 0,030)") === 0,
       "avertissement de fond : " + a.warnings.join(" "));
+   assertTrue(a.rawStack === true, "fond 0,03 : empilement brut");
+   [0.001, 0.002].forEach(function (bg) {
+      assertTrue(analyzeSynthetic(bg, 2e-5, 0.004, 0.30).rawStack === false, "fond " + bg + " : master");
+   });
    return pass("analyse : fond élevé signalé");
 }
 

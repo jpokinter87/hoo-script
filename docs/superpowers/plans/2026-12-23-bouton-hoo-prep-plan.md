@@ -43,6 +43,7 @@ Test d'abord, suite rapide, un commit local par étape, mise à jour de `.claude
   - durée de l'analyse sur un master de 4134 × 7438 ;
   - vraies inclusions : essayer de lancer dans PixInsight une copie temporaire de `src/`, où `main()` construit le dialogue sans l'afficher et écrit un fichier témoin ; y mesurer aussi la durée de chargement. Si PixInsight ne permet pas ce lancement, le dire et s'en remettre à l'étape 3.
 - Commit.
+- **Fait (2026-12-23)** : suite rapide 74 PASS, aucune vue oubliée. Analyse : 0,5 s sur une image unie de 7438 × 4134, 0,1 s sur le master SH2-142 (1692 × 1692). Vraies inclusions : copie temporaire de `src/` lancée dans une instance séparée (`-n=9 --automation-mode`), les deux dialogues se construisent, `ImageSolver` est défini, titres corrects ; HOO Composer chargé en 0,2 s environ. Reste à voir à l'étape 3 : le menu et l'affichage.
 
 ### 3. Essai par l'utilisateur
 - Lancer HOOPrep puis HOOComposer depuis le menu : les deux s'ouvrent, sans lenteur gênante.

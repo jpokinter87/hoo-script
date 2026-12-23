@@ -1,15 +1,16 @@
 // HOOComposer.js : dialogue du HOO Composer (Script > Utilities > HOOComposer).
 // Les calculs sont dans HOOCore.js ; ce fichier n'est que l'interface.
-// Runtime V8 (PixInsight 1.9.4 et plus) : classes, constantes TextAlignment, StdIcon…
+// Runtime V8 (PixInsight 1.9.5 et plus) : classes, constantes TextAlignment, StdIcon…
 
 #engine v8
 #feature-id    Utilities > HOOComposer
 #feature-info  Composition HOO (Hα rouge-orangé, OIII bleu-gris) depuis un master RGB \
                linéaire pris sous filtre bibande Hα/OIII. La vue source n'est pas modifiée.
 
-CoreApplication.ensureMinimumVersion(1, 9, 4);
+CoreApplication.ensureMinimumVersion(1, 9, 5);
 
 #include "HOOCore.js"
+#include "HOOPrepCore.js"
 
 #define TITLE "HOO Composer"
 
@@ -45,7 +46,8 @@ class HOODialog extends Dialog {
       this.groupSections = {};  // groupe → contenu repliable
       this.groupExpanded = {};  // groupe → ouvert (suivi ici : masqué, il ne se mesure plus)
       this.targetView = null;
-      this.analysis = null;     // { viewId, result } : analyse de l'image choisie
+      this.analysis = null;     // résultat de HOO.analyzeTarget pour l'image choisie
+      this.analysisError = "";  // raison d'une analyse refusée
       this.previewCache = {};   // étage A de l'aperçu (HOO.previewUpdate)
       this.previewBitmap = null;
       this.zoomLevel = 0;       // indice dans HOO.ZOOM_LEVELS (0 : ajusté à la vue)
@@ -59,16 +61,7 @@ class HOODialog extends Dialog {
       // --- Image cible ------------------------------------------------------
       this.viewList = new ViewList(this);
       this.viewList.getMainViews();
-      var aw = ImageWindow.activeWindow;
-      if (!aw.isNull) {
-         this.targetView = aw.mainView;
-         this.viewList.currentView = aw.mainView;
-      }
-      this.viewList.onViewSelected = (view) => {
-         this.targetView = view.isNull ? null : view;
-         this.analysis = null;
-         this.updateAnalysis();
-      };
+      this.viewList.onViewSelected = (view) => this.setTarget(view.isNull ? null : view);
 
       var viewLabel = new Label(this);
       viewLabel.text = "Image :";
@@ -121,29 +114,21 @@ class HOODialog extends Dialog {
       this.analysisLabel.useRichText = true;
       this.analysisLabel.wordWrapping = true;
 
-      this.analyzeButton = new PushButton(this);
-      this.analyzeButton.text = "Analyser";
-      this.analyzeButton.toolTip = "Compare l'OIII au Hα de l'image et conseille un préréglage, " +
-         "sans rien changer. Fait aussi au premier aperçu.";
-      this.analyzeButton.onClick = () => {
-         if (!this.checkTarget()) return;
-         try {
-            this.analyze();
-         } catch (e) {
-            this.showError(e);
-         }
-      };
-
       this.suggestButton = new PushButton(this);
       this.suggestButton.onClick = () => {
-         this.resetTo(this.analysis.result.suggestion);
+         this.resetTo(this.analysis.suggestion);
          if (this.previewBitmap) this.preview();
       };
 
+      this.prepareButton = new PushButton(this);
+      this.prepareButton.text = "Préparer avec HOO Prep…";
+      this.prepareButton.toolTip = "Ouvre HOO Prep sur cette image. À sa fermeture, le master produit est choisi ici.";
+      this.prepareButton.onClick = () => this.prepare();
+
       var analysisButtons = new VerticalSizer;
       analysisButtons.spacing = 4;
-      analysisButtons.add(this.analyzeButton);
       analysisButtons.add(this.suggestButton);
+      analysisButtons.add(this.prepareButton);
       analysisButtons.addStretch();
 
       var analysisSizer = new HorizontalSizer;
@@ -316,6 +301,8 @@ class HOODialog extends Dialog {
       this.updateControls();
       this.ensureLayoutUpdated();
       this.adjustToContents();
+      var aw = ImageWindow.activeWindow;
+      this.setTarget(aw.isNull ? null : aw.mainView);   // en dernier : ajuste la taille du dialogue
    }
 
    // Affiche le dialogue ; à la fermeture (Fermer, Échap ou croix), mémorise les réglages
@@ -489,9 +476,31 @@ class HOODialog extends Dialog {
       (new MessageBox(e.message, TITLE, StdIcon.Error, StdButton.Ok)).execute();
    }
 
-   // Analyse l'image choisie ; les réglages ne changent pas.
+   // Choisit l'image et l'analyse. currentView affecté par le code ne déclenche pas onViewSelected.
+   setTarget(view) {
+      this.targetView = view;
+      if (view) this.viewList.currentView = view;
+      this.analyze();
+   }
+
+   // Ouvre HOO Prep sur l'image choisie ; s'il a produit un master, le choisit.
+   prepare() {
+      var d = new HOOPrepDialog(this.targetView);
+      d.run();
+      if (d.resultView) this.setTarget(d.resultView);
+   }
+
+   // Analyse l'image choisie ; les réglages ne changent pas. Une image refusée le dit dans la ligne d'analyse.
    analyze() {
-      this.analysis = { viewId: this.targetView.id, result: HOO.analyzeTarget(this.targetView) };
+      this.analysis = null;
+      this.analysisError = "";
+      if (this.targetView) {
+         try {
+            this.analysis = HOO.analyzeTarget(this.targetView);
+         } catch (e) {
+            this.analysisError = "Analyse impossible : " + e.message;
+         }
+      }
       this.updateAnalysis();
       // Le texte peut prendre plus de lignes : agrandir au besoin, sans réduire le dialogue.
       var w = this.width, h = this.height;
@@ -499,13 +508,14 @@ class HOODialog extends Dialog {
       this.resize(Math.max(w, this.width), Math.max(h, this.height));
    }
 
-   // Ligne d'analyse, et bouton du conseil s'il diffère du préréglage choisi.
+   // Ligne d'analyse, bouton du conseil s'il diffère du préréglage choisi, bouton HOO Prep si l'image semble brute.
    updateAnalysis() {
-      var a = this.analysis ? this.analysis.result : null;
-      this.analysisLabel.text = a ? HOO.analysisText(a) : "Analyse au premier aperçu, ou bouton Analyser";
+      var a = this.analysis;
+      this.analysisLabel.text = a ? HOO.analysisText(a) : this.analysisError;
       var show = a !== null && a.suggestion !== null && a.suggestion !== this.state.preset;
       if (show) this.suggestButton.text = "Appliquer : " + HOO.PRESET_LABELS[a.suggestion];
       this.suggestButton.visible = show;
+      this.prepareButton.visible = a !== null && a.rawStack;
    }
 
    // Aperçu : étage A en cache (copie réduite), étage B et étoiles recalculés.
@@ -515,7 +525,6 @@ class HOODialog extends Dialog {
       this.enabled = false;
       var w = null;
       try {
-         if (!this.analysis || this.analysis.viewId !== this.targetView.id) this.analyze();
          var r = HOO.previewUpdate(this.previewCache, this.targetView, HOO.toProcessParams(this.state));
          w = r.window;
          this.showBoost(r.o3Boost);
@@ -644,6 +653,10 @@ class HOODialog extends Dialog {
       }
    }
 }
+
+// En dernier : ce fichier inclut ImageSolver.js, dont les macros TITLE et VERSION remplacent ces mots dans la suite.
+#undef TITLE
+#include "HOOPrepDialog.js"
 
 function main() {
    (new HOODialog()).run();

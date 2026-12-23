@@ -1,6 +1,7 @@
 // Test du dialogue sans l'afficher : il travaille sur le bundle de HOOComposer.js
 // (node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js).
-// include : assert.js, le bundle, fixtures.js, measure_hoo.js, test_settings.js, test_process.js, ce fichier.
+// include : assert.js, le bundle, fixtures.js, measure_hoo.js, test_stats.js, test_settings.js, test_process.js,
+// test_analysis.js, test_prep_dialog.js, ce fichier.
 // Les réglages vont sous un préfixe de test, effacé à la fin.
 
 // Ouvre le dialogue comme main() et le ferme par « Fermer » (cancel), comme l'utilisateur.
@@ -270,24 +271,32 @@ function test_dialog_preview(d) {
    return pass("dialogue : Aperçu");
 }
 
-// Analyse de la cible : bouton Analyser, premier aperçu, changement d'image, bouton du conseil.
+// Analyse de la cible : à l'ouverture, à chaque choix d'image, jamais par l'aperçu ; bouton du conseil.
 // Master entier de SH2-142 : dans le recadrage d'IC 405, la nébuleuse remplit le champ (pas de conseil).
 function test_dialog_analysis(d) {
-   var before = openWindowIds();
+   var before = openWindowIds(), errors = [];
    var src = ImageWindow.open(SH2142_MASTER)[0];
-   var idle = "Analyse au premier aperçu, ou bouton Analyser";
+   var gray = new ImageWindow(16, 16, 1, 32, true, false, HOO.uid("test_dialog_gray"));
+   d.showError = function (e) { errors.push(e.message); };
    try {
+      // Ouverture sur l'image active.
+      src.show();
+      assertTrue(ImageWindow.activeWindow.mainView.id === src.mainView.id, "image de test active");
+      var opened = new HOODialog();
+      assertTrue(opened.targetView.id === src.mainView.id && opened.viewList.currentView.id === src.mainView.id,
+         "image active choisie à l'ouverture");
+      assertTrue(opened.analysis !== null && opened.analysisLabel.text === HOO.analysisText(opened.analysis),
+         "analyse à l'ouverture : " + opened.analysisLabel.text);
+      src.hide();
+
+      // Choix d'une image, en Classique : ligne remplie, sans aperçu ni bouton de conseil.
       d.show();
-      // Analyser sans aperçu, en Classique : ligne remplie, pas de bouton de conseil.
+      d.previewBitmap = null;
       d.resetTo("classic");
       d.viewList.onViewSelected(src.mainView);
-      assertTrue(d.analysis === null && d.analysisLabel.text === idle, "avant l'analyse : " + d.analysisLabel.text);
-      assertTrue(!d.suggestButton.visible, "pas de conseil avant l'analyse");
-      d.previewBitmap = null;
-      d.analyzeButton.onClick();
-      assertTrue(d.analysis.result.suggestion === "classic", "SH2-142 → " + d.analysisLabel.text);
-      assertTrue(d.analysisLabel.text === HOO.analysisText(d.analysis.result), "ligne remplie");
-      assertTrue(d.previewBitmap === null, "Analyser ne lance pas l'aperçu");
+      assertTrue(d.analysis.suggestion === "classic", "SH2-142 → " + d.analysisLabel.text);
+      assertTrue(d.analysisLabel.text === HOO.analysisText(d.analysis), "ligne remplie");
+      assertTrue(d.previewBitmap === null, "l'analyse ne lance pas l'aperçu");
       assertTrue(!d.suggestButton.visible, "conseil déjà choisi : bouton masqué");
       assertTrue(d.applyButton.position.y + d.applyButton.height <= d.height, "boutons dans le dialogue");
 
@@ -299,29 +308,97 @@ function test_dialog_analysis(d) {
       assertTrue(d.state.preset === "classic" && d.presetCombo.currentItem === 1, "conseil appliqué");
       assertTrue(!d.suggestButton.visible && d.previewBitmap === null, "bouton masqué, pas d'aperçu lancé");
 
-      // Changer d'image efface l'analyse ; le premier aperçu la refait, le suivant la garde.
-      d.viewList.onViewSelected(src.mainView);
-      assertTrue(d.analysis === null && d.analysisLabel.text === idle, "analyse effacée");
+      // Niveaux de gris : raison dans la ligne, sans fenêtre d'erreur.
       d.resetTo("orangeV3");
-      d.preview();
-      var first = d.analysis;
-      assertTrue(first !== null && first.viewId === src.mainView.id, "analyse faite par l'aperçu");
-      d.preview();
-      assertTrue(d.analysis === first, "aperçu suivant : analyse gardée");
+      d.viewList.onViewSelected(gray.mainView);
+      assertTrue(d.analysis === null && d.analysisLabel.text.indexOf("RGB") > 0, "gris signalé : " + d.analysisLabel.text);
+      assertTrue(errors.length === 0 && !d.suggestButton.visible, "ni erreur ni conseil : " + errors);
 
-      // Avec un aperçu affiché, appliquer le conseil le recalcule.
+      // Aucune image : ligne vide.
+      d.viewList.onViewSelected({ isNull: true });
+      assertTrue(d.targetView === null && d.analysis === null && d.analysisLabel.text === "", "ligne vidée");
+
+      // L'aperçu garde l'analyse ; appliquer le conseil relance l'aperçu affiché.
+      d.viewList.onViewSelected(src.mainView);
+      var first = d.analysis;
+      d.preview();
+      assertTrue(errors.length === 0 && d.analysis === first, "aperçu : analyse gardée " + errors);
       var bmp = d.previewBitmap;
       d.suggestButton.onClick();
       assertTrue(d.state.preset === "classic" && d.previewBitmap !== bmp, "aperçu relancé");
    } finally {
+      delete d.showError;
       d.hide();
       HOO.disposePreview(d.previewCache);
       d.previewBitmap = null;
       src.forceClose();
+      gray.forceClose();
    }
    var ids = openWindowIds().filter(function (id) { return before.indexOf(id) < 0; });
    assertTrue(ids.length === 0, "rien laissé ouvert : " + ids.join(","));
    return pass("dialogue : analyse de la cible");
+}
+
+// Bouton « Préparer avec HOO Prep… » : HOO Prep est remplacé par deux exécutions factices.
+// Inclure aussi : test_analysis.js (analysisWindow), test_prep_dialog.js (clearPrepSettings).
+function test_dialog_prepare(d) {
+   var before = openWindowIds(), masters = [], given = null;
+   var process = PREP.process, run = HOOPrepDialog.prototype.run, prefix = PREP.SETTINGS_PREFIX;
+   var raw = analysisWindow(0.03, 2e-5, 0.004, 0.30);
+   PREP.SETTINGS_PREFIX = "HOOPrepTest/";
+   clearPrepSettings();
+   function prepare(action) {
+      HOOPrepDialog.prototype.run = function () {
+         given = this.targetView.id;
+         this.showReport = this.showError = function () {};
+         action(this);
+      };
+      d.prepareButton.onClick();
+   }
+   try {
+      d.show();
+      d.resetTo("orangeV3");
+      d.previewBitmap = null;
+      d.viewList.onViewSelected(raw.mainView);
+      assertTrue(d.analysis.rawStack && d.prepareButton.visible, "empilement brut : bouton visible");
+      assertTrue(d.applyButton.position.y + d.applyButton.height <= d.height, "boutons dans le dialogue");
+      var settings = JSON.stringify(d.state), first = d.analysis;
+
+      // Annulation, puis erreur : rien ne change.
+      PREP.process = function () { throw new Error("échec"); };
+      [function () {}, function (p) { p.runProcess(); }].forEach(function (action) {
+         prepare(action);
+         assertTrue(given === raw.mainView.id, "image transmise à HOO Prep : " + given);
+         assertTrue(d.targetView.id === raw.mainView.id && d.analysis === first && d.prepareButton.visible,
+            "sans master : image et analyse gardées");
+         assertTrue(JSON.stringify(d.state) === settings, "sans master : réglages gardés");
+      });
+
+      // Deux masters : le dernier est choisi et analysé.
+      PREP.process = function () {
+         masters.push(analysisWindow(0.001, 2e-5, 0.004, 0.30));
+         return { window: masters[masters.length - 1], report: {
+            result: "X_master", width: 1, height: 1, margins: null, solution: { scale: 1, controlPoints: 9, reused: false },
+            gradient: null, pedestal: [0, 0, 0], sky: [0, 0, 0], clipped: 0, times: []
+         } };
+      };
+      prepare(function (p) { p.runProcess(); p.runProcess(); });
+      var id = masters[1].mainView.id;
+      assertTrue(masters.length === 2 && d.targetView.id === id && d.viewList.currentView.id === id, "dernier master choisi");
+      assertTrue(d.analysis !== first && !d.analysis.rawStack && !d.prepareButton.visible, "master analysé, bouton masqué");
+      assertTrue(JSON.stringify(d.state) === settings && d.previewBitmap === null, "réglages gardés, aucun aperçu");
+   } finally {
+      PREP.process = process;
+      HOOPrepDialog.prototype.run = run;
+      clearPrepSettings();
+      PREP.SETTINGS_PREFIX = prefix;
+      d.hide();
+      raw.forceClose();
+      masters.forEach(function (m) { m.forceClose(); });
+   }
+   var ids = openWindowIds().filter(function (id) { return before.indexOf(id) < 0; });
+   assertTrue(ids.length === 0, "rien laissé ouvert : " + ids.join(","));
+   return pass("dialogue : bouton HOO Prep");
 }
 
 function test_dialog() {
@@ -332,7 +409,8 @@ function test_dialog() {
    try {
       d = new HOODialog();
       return [test_dialog_controls(d), test_dialog_levels(d), test_dialog_height(d), test_dialog_apply(d),
-         test_dialog_apply_classic(d), test_dialog_preview(d), test_dialog_analysis(d)].join("\n");
+         test_dialog_apply_classic(d), test_dialog_preview(d), test_dialog_analysis(d),
+         test_dialog_prepare(d)].join("\n");
    } finally {
       clearTestSettings(HOO.SETTINGS_PREFIX);
       HOO.SETTINGS_PREFIX = savedPrefix;
