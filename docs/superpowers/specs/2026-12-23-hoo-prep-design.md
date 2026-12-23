@@ -79,7 +79,18 @@ Affiché dans une fenêtre et dans la console :
 - piédestal retiré, ciel final par canal, part de pixels écrêtés à 0 ;
 - durée de chaque étape.
 
-Seuil de l'avertissement de gradient : fixé pendant la réalisation, sur les empilements de Sh2-132, SH2-142 et IC 405. Seul repère actuel : 0,31 sur Sh2-132 (37 contre 120), jugé bon.
+Seuil de l'avertissement de gradient : **0,5**, sur le rapport dans le rouge entre l'amplitude retirée (écart entre tuiles de 240 px) et celle de la nébuleuse (tuile la plus claire moins le ciel). Mesuré le 2026-12-23, après recadrage :
+
+| Empilement | R | V | B |
+|---|---|---|---|
+| Sh2-132, WBPP 2x, autocrop | 0,18 | 0,41 | 0,68 |
+| IC 405, WBPP 2x, autocrop | 0,09 | 0,15 | 0,05 |
+| IC 405, Seestar | 0,08 | 0,21 | 0,06 |
+| SH2-142, AstroWizard | 0,16 | 0,29 | 0,64 |
+| SH2-142, Seestar | 0,15 | 0,27 | 0,65 |
+| Sh2-132, AstroWizard (poses large bande mêlées) | 1,57 | 3,36 | 2,05 |
+
+Le 0,31 du passage manuel de Sh2-132 était calculé autrement et ne se compare pas à ces valeurs.
 
 ### Erreurs
 Le script s'arrête, ferme la copie de travail et explique la cause dans ces cas : image non RVB ; coordonnées ou échelle absentes ; résolution en échec ; base Gaia DR3/SP absente ; échec d'un process ; annulation par l'utilisateur. Les étapes intermédiaires déjà produites restent ouvertes si la case est cochée.

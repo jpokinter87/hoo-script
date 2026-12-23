@@ -364,3 +364,151 @@ PREP.spcc = function (window, filter, sensor) {
    if (!P.executeOn(window.mainView, false))
       throw new Error("L'étalonnage des couleurs (SPCC) a échoué.");
 };
+
+// ---------------------------------------------------------------------------
+// Netteté et ciel neutre
+// ---------------------------------------------------------------------------
+
+PREP.hasBXT = function () { return typeof BlurXTerminator === "function"; };
+
+PREP.sharpen = function (window, stellar, nonstellar) {
+   var P = new BlurXTerminator;
+   P.sharpen_stars = stellar;
+   P.sharpen_nonstellar = nonstellar;
+   P.adjust_star_halos = 0;
+   HOO.checkAbort();
+   if (!P.executeOn(window.mainView, false))
+      throw new Error("BlurXTerminator a échoué.");
+};
+
+// Décale R et B pour égaler le ciel de V. Rend les décalages appliqués [R, 0, B].
+PREP.neutralSky = function (window) {
+   var sky = PREP.skyLevels(window.mainView.image);
+   var offsets = sky.map(function (s) { return sky[1] - s; });
+   HOO.applyRGB(window.mainView, offsets.map(function (d) { return "$T+(" + HOO.num(d) + ")"; }), "", "ciel neutre");
+   return offsets;
+};
+
+// ---------------------------------------------------------------------------
+// Chaîne complète
+// ---------------------------------------------------------------------------
+
+PREP.DEFAULTS = {
+   crop: true,
+   gradient: true,
+   sharpen: true,
+   stellar: 0.4,
+   nonstellar: 0.5,
+   denoise: true,
+   denoiseAmount: 0.7,
+   denoiseDetail: 0.15,
+   ha: 656.3, haWidth: 7,        // SVBony SV220, en nm
+   oiii: 500.7, oiiiWidth: 7,
+   sensor: "Sony IMX585",
+   coords: null,                 // { ra, dec, scale, jd } ; null : lues dans l'en-tête
+   keepSteps: false,
+   show: true
+};
+
+// Empilement linéaire → vue <id>_master, 32 bits, avec solution astrométrique. La source n'est
+// jamais modifiée. Rend { window, report }. En cas d'erreur, seules restent ouvertes les étapes
+// intermédiaires demandées par keepSteps.
+PREP.process = function (srcView, params) {
+   var p = HOO.withDefaults(params, PREP.DEFAULTS);
+   if (!srcView.image.isColor)
+      throw new Error("L'image doit être un empilement RVB couleur (linéaire).");
+   PREP.sensorCurve(p.sensor);
+   if (p.sharpen && !PREP.hasBXT())
+      throw new Error("BlurXTerminator n'est pas installé : décochez cette étape.");
+   if (p.denoise && !HOO.hasNXT())
+      throw new Error("NoiseXTerminator n'est pas installé : décochez cette étape.");
+
+   var w = null;
+   var r = { source: srcView.id, margins: null, gradient: null, times: [] };
+
+   // Exécute une étape, la chronomètre et en garde une copie si demandé (suffix).
+   function step(label, suffix, f) {
+      HOO.checkAbort();
+      console.noteln("<end><cbr><br>HOO Prep : " + label);
+      var t = Date.now(), v = f();
+      r.times.push([label, (Date.now() - t) / 1000]);
+      if (p.keepSteps && suffix) {
+         var c = PREP.workCopy(w);
+         c.mainView.id = HOO.freeId(srcView.id + suffix);
+         if (p.show) c.show();
+      }
+      return v;
+   }
+
+   try {
+      w = PREP.workCopy(srcView.window);
+      if (p.crop)
+         r.margins = step("Recadrage", "_1_recadrage", function () {
+            var m = PREP.edgeMargins(w.mainView.image);
+            PREP.crop(w, m);
+            return m;
+         });
+      r.width = w.mainView.image.width;
+      r.height = w.mainView.image.height;
+      r.solution = step("Résolution astrométrique", null, function () {
+         var reused = w.hasAstrometricSolution;
+         var s = reused ? PREP.solutionInfo(w) : PREP.solve(w, p.coords || PREP.readCoordinates(w));
+         s.reused = reused;
+         return s;
+      });
+      if (p.gradient)
+         r.gradient = step("Gradient", "_3_gradient", function () { return PREP.gradient(w); });
+      r.pedestal = step("Piédestal", "_4_piedestal", function () { return PREP.pedestal(w).removed; });
+      step("SPCC", "_5_spcc", function () { PREP.spcc(w, p, p.sensor); });
+      if (p.sharpen)
+         step("BlurXTerminator", "_6_bxt", function () { PREP.sharpen(w, p.stellar, p.nonstellar); });
+      if (p.denoise)
+         step("NoiseXTerminator", "_7_nxt", function () {
+            HOO.denoise(w.mainView, p.denoiseAmount, p.denoiseDetail);
+         });
+      r.offsets = step("Ciel neutre", null, function () { return PREP.neutralSky(w); });
+      r.sky = PREP.skyLevels(w.mainView.image);
+      r.clipped = PREP.zeroFraction(w.mainView.image);
+
+      w.mainView.id = r.result = HOO.freeId(srcView.id + "_master");
+      if (p.show) w.show();
+      return { window: w, report: r };
+   } catch (e) {
+      if (w) w.forceClose();
+      throw e;
+   }
+};
+
+// Gradient retiré / nébuleuse, dans R, au-delà duquel le bilan avertit. Mesuré le 2026-12-23 :
+// 0,08 à 0,18 sur cinq empilements sains ; 1,57 sur un empilement mêlant des poses large bande.
+PREP.GRADIENT_MAX = 0.5;
+
+// Bilan en texte brut, une ligne par point.
+PREP.reportText = function (r) {
+   function f(x, n) { return x.toFixed(n).replace(".", ","); }
+   function rgb(v, n) { return v.map(function (x) { return f(x, n); }).join(" / "); }
+   var t = ["Résultat : " + r.result + " (" + r.width + " × " + r.height + " px)"];
+   var m = r.margins;
+   t.push(m ? "Recadrage (haut / bas / gauche / droite) : " + [m.top, m.bottom, m.left, m.right].join(" / ") + " px"
+      : "Recadrage : non demandé");
+   t.push("Solution astrométrique" + (r.solution.reused ? " (déjà présente)" : "") + " : " + f(r.solution.scale, 3) + "\"/px" +
+      (r.solution.controlPoints === null ? "" : ", " + r.solution.controlPoints + " points de contrôle"));
+   if (r.gradient) {
+      var q = r.gradient.removed[0] / r.gradient.nebula[0];
+      t.push("Gradient retiré : " + f(100 * q, 0) + " % de l'amplitude de la nébuleuse (rouge)");
+      if (!(q <= PREP.GRADIENT_MAX))
+         t.push("Attention : gradient élevé. Poses large bande mêlées, ciel très inégal, ou nébuleuse prise pour " +
+            "un gradient : comparez avec un essai sans cette étape.");
+   } else
+      t.push("Gradient : non corrigé");
+   t.push("Piédestal retiré (R / V / B) : " + rgb(r.pedestal, 5));
+   t.push("Ciel final (R / V / B) : " + rgb(r.sky, 5));
+   t.push("Pixels écrêtés à 0 : " + f(100 * r.clipped, 4) + " %");
+   var total = 0;
+   r.times.forEach(function (s) {
+      total += s[1];
+      t.push(s[0] + " : " + f(s[1], 1) + " s");
+   });
+   t.push("Total : " + f(total, 1) + " s");
+   return t.join("\n");
+};

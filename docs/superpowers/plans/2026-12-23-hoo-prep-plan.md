@@ -44,6 +44,11 @@ Celle des chantiers précédents : test d'abord, suite rapide, un commit par ét
 - **Seuil d'avertissement du gradient** : mesurer le rapport sur Sh2-132, SH2-142 et IC 405, fixer le seuil, noter les chiffres dans la spec.
 - → **vérifier** : suite rapide et `run_prep` PASS, chiffres et durées cités. Commit.
 
+- **Fait (2026-12-23)** : suite rapide 64 PASS (61 + 3), `run_prep` PASS sur les trois empilements.
+  - Sh2-132 (64 s) : ciel identique au master manuel (1,2436e-3 dans les trois canaux) ; écart-type de la différence 2,4e-6 / 2,4e-6 / 4,2e-6 pour un bruit robuste de 5,3e-5 / 4,2e-5 / 8,1e-5 ; ΣO/ΣHa 0,3527.
+  - SH2-142 AstroWizard (80 s) et Seestar (23 s) : Classique conseillé, sans avertissement ; ΣO/ΣHa 0,370 et 0,387 en plein champ. L'écart avec le master manuel (0,264) vient du cadrage : sur la même zone, 0,263.
+  - La solution déjà présente dans l'empilement Seestar n'a pas servi : le recadrage l'efface. Le cas « solution conservée » n'est donc pas couvert sur données réelles.
+
 ### 4. Dialogue
 - `src/HOOPrep.js` : menu `Utilities > HOOPrep`, version minimale 1.9.5, inclusion d'`ImageSolver.js` en mode bibliothèque (`SETTINGS_MODULE` propre au script, `USE_SOLVER_LIBRARY`). Contrôles et bilan décrits dans la spec ; nettoyage dans `run()` (`cancel()` n'appelle pas `onClose`).
 - `PREP.saveSettings`, `PREP.loadSettings`, préfixe propre.
