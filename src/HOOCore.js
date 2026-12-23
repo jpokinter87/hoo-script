@@ -974,7 +974,7 @@ HOO.analyzeTarget = function (srcView, step) {
       oRatio: null, oShare: null, suggestion: null, confidence: null, warnings: []
    };
    if (r.nebulaPct < A.minNebulaPct)
-      r.warnings.push("Trop peu de nébuleuse détectée (gradient, mosaïque ou cible faible) : choisissez à l'œil.");
+      r.warnings.push("Trop peu de nébuleuse détectée (gradient, mosaïque, champ rempli ou cible faible) : choisissez à l'œil.");
    else {
       r.oRatio = sumO / sumHa;
       r.oShare = 100 * countO / count;

@@ -1,6 +1,6 @@
 // Test du dialogue sans l'afficher : il travaille sur le bundle de HOOComposer.js
 // (node tests/tools/bundle.js src/HOOComposer.js tests/build/HOOComposer.bundle.js).
-// include : assert.js, le bundle, fixtures.js, test_settings.js, test_process.js, ce fichier.
+// include : assert.js, le bundle, fixtures.js, measure_hoo.js, test_settings.js, test_process.js, ce fichier.
 // Les réglages vont sous un préfixe de test, effacé à la fin.
 
 // Ouvre le dialogue comme main() et le ferme par « Fermer » (cancel), comme l'utilisateur.
@@ -252,6 +252,60 @@ function test_dialog_preview(d) {
    return pass("dialogue : Aperçu");
 }
 
+// Analyse de la cible : bouton Analyser, premier aperçu, changement d'image, bouton du conseil.
+// Master entier de SH2-142 : dans le recadrage d'IC 405, la nébuleuse remplit le champ (pas de conseil).
+function test_dialog_analysis(d) {
+   var before = openWindowIds();
+   var src = ImageWindow.open(SH2142_MASTER)[0];
+   var idle = "Analyse au premier aperçu, ou bouton Analyser";
+   try {
+      d.show();
+      // Analyser sans aperçu, en Classique : ligne remplie, pas de bouton de conseil.
+      d.resetTo("classic");
+      d.viewList.onViewSelected(src.mainView);
+      assertTrue(d.analysis === null && d.analysisLabel.text === idle, "avant l'analyse : " + d.analysisLabel.text);
+      assertTrue(!d.suggestButton.visible, "pas de conseil avant l'analyse");
+      d.previewBitmap = null;
+      d.analyzeButton.onClick();
+      assertTrue(d.analysis.result.suggestion === "classic", "SH2-142 → " + d.analysisLabel.text);
+      assertTrue(d.analysisLabel.text === HOO.analysisText(d.analysis.result), "ligne remplie");
+      assertTrue(d.previewBitmap === null, "Analyser ne lance pas l'aperçu");
+      assertTrue(!d.suggestButton.visible, "conseil déjà choisi : bouton masqué");
+      assertTrue(d.applyButton.position.y + d.applyButton.height <= d.height, "boutons dans le dialogue");
+
+      // En Orange v3, le bouton apparaît ; un clic applique le conseil, sans aperçu à relancer.
+      d.resetTo("orangeV3");
+      assertTrue(d.suggestButton.visible && d.suggestButton.text === "Appliquer : Classique",
+         "bouton du conseil : " + d.suggestButton.text);
+      d.suggestButton.onClick();
+      assertTrue(d.state.preset === "classic" && d.presetCombo.currentItem === 1, "conseil appliqué");
+      assertTrue(!d.suggestButton.visible && d.previewBitmap === null, "bouton masqué, pas d'aperçu lancé");
+
+      // Changer d'image efface l'analyse ; le premier aperçu la refait, le suivant la garde.
+      d.viewList.onViewSelected(src.mainView);
+      assertTrue(d.analysis === null && d.analysisLabel.text === idle, "analyse effacée");
+      d.resetTo("orangeV3");
+      d.preview();
+      var first = d.analysis;
+      assertTrue(first !== null && first.viewId === src.mainView.id, "analyse faite par l'aperçu");
+      d.preview();
+      assertTrue(d.analysis === first, "aperçu suivant : analyse gardée");
+
+      // Avec un aperçu affiché, appliquer le conseil le recalcule.
+      var bmp = d.previewBitmap;
+      d.suggestButton.onClick();
+      assertTrue(d.state.preset === "classic" && d.previewBitmap !== bmp, "aperçu relancé");
+   } finally {
+      d.hide();
+      HOO.disposePreview(d.previewCache);
+      d.previewBitmap = null;
+      src.forceClose();
+   }
+   var ids = openWindowIds().filter(function (id) { return before.indexOf(id) < 0; });
+   assertTrue(ids.length === 0, "rien laissé ouvert : " + ids.join(","));
+   return pass("dialogue : analyse de la cible");
+}
+
 function test_dialog() {
    var savedPrefix = HOO.SETTINGS_PREFIX;
    HOO.SETTINGS_PREFIX = "HOOComposerTest/";
@@ -260,7 +314,7 @@ function test_dialog() {
    try {
       d = new HOODialog();
       return [test_dialog_controls(d), test_dialog_levels(d), test_dialog_height(d), test_dialog_apply(d),
-         test_dialog_apply_classic(d), test_dialog_preview(d)].join("\n");
+         test_dialog_apply_classic(d), test_dialog_preview(d), test_dialog_analysis(d)].join("\n");
    } finally {
       clearTestSettings(HOO.SETTINGS_PREFIX);
       HOO.SETTINGS_PREFIX = savedPrefix;

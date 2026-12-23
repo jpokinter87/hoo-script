@@ -45,6 +45,7 @@ class HOODialog extends Dialog {
       this.groupSections = {};  // groupe → contenu repliable
       this.groupExpanded = {};  // groupe → ouvert (suivi ici : masqué, il ne se mesure plus)
       this.targetView = null;
+      this.analysis = null;     // { viewId, result } : analyse de l'image choisie
       this.previewCache = {};   // étage A de l'aperçu (HOO.previewUpdate)
       this.previewBitmap = null;
       this.zoomLevel = 0;       // indice dans HOO.ZOOM_LEVELS (0 : ajusté à la vue)
@@ -65,6 +66,8 @@ class HOODialog extends Dialog {
       }
       this.viewList.onViewSelected = (view) => {
          this.targetView = view.isNull ? null : view;
+         this.analysis = null;
+         this.updateAnalysis();
       };
 
       var viewLabel = new Label(this);
@@ -112,6 +115,41 @@ class HOODialog extends Dialog {
       presetSizer.add(this.presetCombo, 100);
       presetSizer.addSpacing(8);
       presetSizer.add(this.expertCheck);
+
+      // --- Analyse de la cible ----------------------------------------------
+      this.analysisLabel = new Label(this);
+      this.analysisLabel.useRichText = true;
+      this.analysisLabel.wordWrapping = true;
+
+      this.analyzeButton = new PushButton(this);
+      this.analyzeButton.text = "Analyser";
+      this.analyzeButton.toolTip = "Compare l'OIII au Hα de l'image et conseille un préréglage, " +
+         "sans rien changer. Fait aussi au premier aperçu.";
+      this.analyzeButton.onClick = () => {
+         if (!this.checkTarget()) return;
+         try {
+            this.analyze();
+         } catch (e) {
+            this.showError(e);
+         }
+      };
+
+      this.suggestButton = new PushButton(this);
+      this.suggestButton.onClick = () => {
+         this.resetTo(this.analysis.result.suggestion);
+         if (this.previewBitmap) this.preview();
+      };
+
+      var analysisButtons = new VerticalSizer;
+      analysisButtons.spacing = 4;
+      analysisButtons.add(this.analyzeButton);
+      analysisButtons.add(this.suggestButton);
+      analysisButtons.addStretch();
+
+      var analysisSizer = new HorizontalSizer;
+      analysisSizer.spacing = 6;
+      analysisSizer.add(this.analysisLabel, 100);
+      analysisSizer.add(analysisButtons);
 
       // --- Outils détectés --------------------------------------------------
       this.toolsLabel = new Label(this);
@@ -259,6 +297,7 @@ class HOODialog extends Dialog {
       left.spacing = 6;
       left.add(viewSizer);
       left.add(presetSizer);
+      left.add(analysisSizer);
       left.add(this.toolsLabel);
       for (var s = 0; s < this.sections.length; s++)
          left.add(this.sections[s]);
@@ -386,6 +425,7 @@ class HOODialog extends Dialog {
          this.updating = false;
       }
       this.updatePresetCombo();
+      this.updateAnalysis();
       this.applyLevel();
    }
 
@@ -426,16 +466,45 @@ class HOODialog extends Dialog {
       this.updateControls();
    }
 
+   // Une image est-elle choisie ? Sinon, le dit.
+   checkTarget() {
+      if (this.targetView && !this.targetView.isNull) return true;
+      (new MessageBox("Choisissez une image.", TITLE, StdIcon.Warning, StdButton.Ok)).execute();
+      return false;
+   }
+
+   showError(e) {
+      console.criticalln(e.message);
+      (new MessageBox(e.message, TITLE, StdIcon.Error, StdButton.Ok)).execute();
+   }
+
+   // Analyse l'image choisie ; les réglages ne changent pas.
+   analyze() {
+      this.analysis = { viewId: this.targetView.id, result: HOO.analyzeTarget(this.targetView) };
+      this.updateAnalysis();
+      // Le texte peut prendre plus de lignes : agrandir au besoin, sans réduire le dialogue.
+      var w = this.width, h = this.height;
+      this.fitToContents();
+      this.resize(Math.max(w, this.width), Math.max(h, this.height));
+   }
+
+   // Ligne d'analyse, et bouton du conseil s'il diffère du préréglage choisi.
+   updateAnalysis() {
+      var a = this.analysis ? this.analysis.result : null;
+      this.analysisLabel.text = a ? HOO.analysisText(a) : "Analyse au premier aperçu, ou bouton Analyser";
+      var show = a !== null && a.suggestion !== null && a.suggestion !== this.state.preset;
+      if (show) this.suggestButton.text = "Appliquer : " + HOO.PRESET_LABELS[a.suggestion];
+      this.suggestButton.visible = show;
+   }
+
    // Aperçu : étage A en cache (copie réduite), étage B et étoiles recalculés.
    preview() {
-      if (!this.targetView || this.targetView.isNull) {
-         (new MessageBox("Choisissez une image.", TITLE, StdIcon.Warning, StdButton.Ok)).execute();
-         return;
-      }
+      if (!this.checkTarget()) return;
       console.abortEnabled = true;
       this.enabled = false;
       var w = null;
       try {
+         if (!this.analysis || this.analysis.viewId !== this.targetView.id) this.analyze();
          var r = HOO.previewUpdate(this.previewCache, this.targetView, HOO.toProcessParams(this.state));
          w = r.window;
          this.previewBitmap = w.mainView.image.render();
@@ -446,8 +515,7 @@ class HOODialog extends Dialog {
          console.writeln(TITLE + " : aperçu " + this.targetView.id + ", " + times);
          this.updatePreviewView();
       } catch (e) {
-         console.criticalln(e.message);
-         (new MessageBox(e.message, TITLE, StdIcon.Error, StdButton.Ok)).execute();
+         this.showError(e);
       } finally {
          if (w && !w.isNull) w.forceClose();
          console.abortEnabled = false;
@@ -529,10 +597,7 @@ class HOODialog extends Dialog {
    }
 
    apply() {
-      if (!this.targetView || this.targetView.isNull) {
-         (new MessageBox("Choisissez une image.", TITLE, StdIcon.Warning, StdButton.Ok)).execute();
-         return;
-      }
+      if (!this.checkTarget()) return;
       HOO.saveSettings(this.state);
       var t0 = Date.now();
       console.show();
@@ -557,8 +622,7 @@ class HOODialog extends Dialog {
          this.updateControls();
          HOO.saveSettings(this.state);
       } catch (e) {
-         console.criticalln(e.message);
-         (new MessageBox(e.message, TITLE, StdIcon.Error, StdButton.Ok)).execute();
+         this.showError(e);
       } finally {
          console.abortEnabled = false;
          this.enabled = true;
