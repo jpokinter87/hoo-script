@@ -1,6 +1,7 @@
-"""Génère docs/HOO_Composer.pdf : concept et opérations du HOO Composer, illustrés sur IC 405.
+"""Génère docs/HOO_Composer.pdf : concept et opérations du HOO Composer, illustrés sur IC 405 et SH2-142.
 
-Figures : docs/images/*.jpg, produites dans PixInsight par tests/tools/figures_ic405.js.
+Figures : docs/images/*.jpg, produites dans PixInsight par tests/tools/figures_ic405.js
+et tests/tools/figures_sh2142.js.
 Usage : python3 tests/tools/make_pdf.py
 """
 
@@ -26,6 +27,9 @@ SEUILS = {
     "porteO": "0,1268",
     "largeurO": "0,0121",
 }
+
+# Point noir du Classique sur SH2-142 (image entière), relevé par figures_sh2142.js.
+SEUIL_NOIRC = "0,0999"
 
 
 class Doc(Report):
@@ -102,11 +106,13 @@ def build():
     pdf.title_page(
         summary=(
             "HOO Composer est un script PixInsight qui transforme un master RGB linéaire, "
-            "pris avec un capteur couleur derrière un filtre bibande Hα/OIII, en une image HOO : "
-            "Hα rouge-orangé, OIII bleu-gris, ciel neutre, étoiles RGB naturelles. Ce document "
-            "explique d'où viennent les deux canaux, pourquoi la chaîne est coupée en deux étages, "
-            "puis détaille chaque opération, formules et réglages compris, illustrée par les "
-            "images intermédiaires réelles du script sur IC 405 (nébuleuse de l'Étoile flamboyante)."
+            "pris avec un capteur couleur derrière un filtre bibande Hα/OIII, en une image HOO aux "
+            "étoiles RGB naturelles. Il propose deux préréglages, « Orange v3 » pour les cibles "
+            "dominées par le Hα et « Classique » pour celles riches en OIII, et conseille l'un ou "
+            "l'autre après analyse de l'image. Ce document explique d'où viennent les deux canaux, "
+            "pourquoi la chaîne est coupée en deux étages, puis détaille chaque opération, "
+            "illustrée par les images intermédiaires réelles du script sur IC 405 (l'Étoile "
+            "flamboyante) et SH2-142 (le Sorcier)."
         ),
         extra_lines=[
             "Script PixInsight (PJSR), version 0.1.0",
@@ -138,9 +144,10 @@ def build():
     pdf.h2("1.2 La palette HOO")
     pdf.body(
         "Une image HOO met le Hα dans le rouge et l'OIII dans le vert et le bleu. Fait "
-        "brutalement (préréglage « Classique »), cela donne une nébuleuse rouge et des zones OIII "
-        "cyan. Le préréglage « Orange v3 », mis au point à la main sur IC 405 dans l'esprit des "
-        "rendus d'AstroWizard, va plus loin :"
+        "brutalement, cela donne une nébuleuse rouge pur et des zones OIII cyan. Les deux "
+        "préréglages vont plus loin, chacun à sa façon. « Classique » (§ 5) confie la couleur au "
+        "process NarrowbandNormalization : bord rouge pâle, cœur bleu, ciel bleu nuit. "
+        "« Orange v3 » (§ 4), mis au point à la main sur IC 405, donne :"
     )
     pdf.bold_bullet(
         "Hα rouge-orangé :",
@@ -188,8 +195,9 @@ def build():
     )
     pdf.info_box(
         "Les figures qui suivent sont les images intermédiaires du script sur le master "
-        "linéaire d'IC 405 (4318 × 7678 px), réduites 8 fois. Les images linéaires y sont "
-        "étirées pour l'affichage seulement."
+        "linéaire d'IC 405 (4318 × 7678 px), réduites 8 fois ; celles des § 5 et 7 "
+        "viennent du master de SH2-142 (1692 × 1692 px). Les images linéaires y sont étirées pour "
+        "l'affichage seulement."
     )
 
     # ------------------------------------------------------------------ 2
@@ -271,6 +279,7 @@ def build():
     # ------------------------------------------------------------------ 3
     pdf.h1("3. Seuils automatiques")
     pdf.body(
+        "Cette section et la suivante décrivent « Orange v3 ». "
         "La composition a besoin de points noirs, de points blancs et de seuils. Faits à la main "
         "sur IC 405, ils ne valaient que pour cette image. Le script les déduit des statistiques "
         "robustes du fond de chaque canal étiré, mesurées sur l'image entière : m, la médiane, et "
@@ -312,7 +321,7 @@ def build():
     )
 
     # ------------------------------------------------------------------ 4
-    pdf.h1("4. Étage B : la composition")
+    pdf.h1("4. Étage B : la composition Orange v3")
     pdf.h2("4.1 Le Hα normalisé, h")
     pdf.body(
         "Le Hα est ramené entre son point noir et son point blanc, puis courbé par une fonction "
@@ -351,41 +360,127 @@ def build():
         "B = skyB·b + k · (bH · h + bO · O_g · (1 − aB·h))"
     )
     pdf.table(
-        ["Coefficient", "Rôle", "Orange v3", "Classique"],
+        ["Coefficient", "Rôle", "Valeur"],
         [
-            ["γHα, γO", "Courbes du Hα et de l'OIII", "0,3 ; 0,5", "0,3 ; 0,5"],
-            ["aR", "Baisse du rouge sous l'OIII (cœur plus bleu)", "0,15", "0"],
-            ["gH", "Part du Hα dans le vert (teinte orangée)", "0,56", "0"],
-            ["gA", "Baisse de ce vert sous l'OIII", "0,1", "0"],
-            ["gO", "Part de l'OIII dans le vert", "0,26", "1"],
-            ["bH", "Part du Hα dans le bleu", "0,07", "0"],
-            ["bO", "Part de l'OIII dans le bleu", "1", "1"],
-            ["aB", "Baisse du bleu de l'OIII là où le Hα est fort", "0,4", "0"],
-            ["b", "Piédestal du ciel", "0,095", "0"],
+            ["γHα, γO", "Courbes du Hα et de l'OIII", "0,3 ; 0,5"],
+            ["aR", "Baisse du rouge sous l'OIII (cœur plus bleu)", "0,15"],
+            ["gH", "Part du Hα dans le vert (teinte orangée)", "0,56"],
+            ["gA", "Baisse de ce vert sous l'OIII", "0,1"],
+            ["gO", "Part de l'OIII dans le vert", "0,26"],
+            ["bH", "Part du Hα dans le bleu", "0,07"],
+            ["bO", "Part de l'OIII dans le bleu", "1"],
+            ["aB", "Baisse du bleu de l'OIII là où le Hα est fort", "0,4"],
+            ["b", "Piédestal du ciel", "0,095"],
             [
                 "skyR, skyG, skyB",
                 "Teinte du ciel (facteurs du piédestal)",
                 "1 ; 0,97 ; 0,9",
-                "1 ; 1 ; 1",
             ],
         ],
-        col_widths=[32, 82, 30, 26],
+        col_widths=[36, 98, 36],
     )
     pdf.body(
         "Avec gO = 0,26 et bO = 1, l'OIII est un bleu peu saturé, tiré vers le gris par le Hα "
-        "qui le recouvre : c'est le cœur bleu-gris autour d'AE Aurigae. « Classique » revient à "
-        "R = h et G = B = O_g."
+        "qui le recouvre : c'est le cœur bleu-gris autour d'AE Aurigae."
     )
 
     pdf.h2("4.4 Contraste local")
     pdf.body(
         "Deux passes de LocalHistogramEqualization, chacune désactivable, relèvent les "
         "structures : la première à grande échelle (rayon 128 px, pente 1,5, quantité 0,35), "
-        "la seconde à échelle moyenne (rayon 40 px, pente 1,4, quantité 0,25)."
+        "la seconde à échelle moyenne (rayon 40 px, pente 1,4, quantité 0,25). Le Classique "
+        "utilise les mêmes."
     )
 
     # ------------------------------------------------------------------ 5
-    pdf.h1("5. Le retour des étoiles")
+    pdf.h1("5. Étage B : le Classique (NarrowbandNormalization)")
+    pdf.body(
+        "Sur une cible riche en OIII, Orange v3 étouffe le bleu : il n'admet l'OIII que là où le "
+        "Hα est présent. Le Classique suit une autre voie, inspirée de la chaîne d'AstroWizard et "
+        "calibrée sur son rendu de SH2-142. Il ne sépare pas les canaux : il part de l'image RGB "
+        "sans étoiles, et c'est NarrowbandNormalization (NBN), process natif de PixInsight, qui "
+        "équilibre le Hα et l'OIII."
+    )
+    pdf.h2("5.1 L'entrée")
+    pdf.body(
+        "StarXTerminator retire les étoiles du master encore linéaire. L'image est ensuite étirée "
+        "de façon liée : une seule fonction de transfert pour les trois canaux, qui amène leur "
+        "médiane moyenne vers 0,15, puis une courbe qui éclaircit les tons moyens, et NXT à 0,9. "
+        "L'étirement lié est essentiel : étirer avec MAS aplatissait le rapport OIII/Hα d'une "
+        "zone à l'autre, et NBN rendait alors toute la nébuleuse d'une seule teinte. Cette entrée "
+        "n'est calculée qu'au premier usage du Classique, puis gardée en cache."
+    )
+    pdf.h2("5.2 Point noir et NBN")
+    pdf.body(
+        "Un seul seuil automatique, le point noir, mesuré sur la luminance L. Il est décalé pour "
+        "chaque canal de l'écart entre sa médiane et celle de L : le fond entre neutre dans NBN, "
+        "sinon il en sortirait bleu."
+    )
+    pdf.code(
+        "noirC = m(L) + kNc · min(s(L), 0,03)                 kNc = −2,5 ; SH2-142 : "
+        + SEUIL_NOIRC
+        + "\nnoir du canal c = noirC + m(c) − m(L)"
+    )
+    pdf.body(
+        "La borne 0,03 sert aux champs remplis de nébulosité, où s(L) mesure la nébuleuse et non "
+        "le ciel. NBN est ensuite appliqué avec la palette HOO, mode de mélange 1, luminosité sur "
+        "Off :"
+    )
+    pdf.table(
+        ["Réglage du dialogue", "Rôle", "Valeur"],
+        [
+            ["Mélange du Hα", "Part du Hα mêlée à l'OIII", "0,529"],
+            ["Renfort de l'OIII", "Règle le partage entre rouge et bleu", "1,45"],
+            ["Point d'ombre", "Point noir propre à NBN", "1"],
+            ["Réduction hautes lumières", "Retient les tons vifs", "1,25"],
+            ["Luminosité", "Luminosité d'ensemble", "0,92"],
+        ],
+        col_widths=[56, 84, 30],
+    )
+    pdf.h2("5.3 Couleur, fond et ciel")
+    pdf.body(
+        "NBN sépare bien les deux gaz, mais le rendu reste terne. Une dernière étape reprend "
+        "chaque pixel selon sa luminance : g monte en douceur de 0 à 1 entre les luminances 0,12 "
+        "(fond) et 0,5 (nébuleuse)."
+    )
+    pdf.bold_bullet(
+        "Teinte du Hα :", "rotation de −15°, sur les tons rouges seulement."
+    )
+    pdf.bold_bullet(
+        "Saturation :",
+        "de 1 dans le fond à 5 dans la nébuleuse ; plafonnée (0,5) et bornée "
+        "pixel par pixel pour ne rien écrêter.",
+    )
+    pdf.bold_bullet(
+        "Assombrissement du fond :",
+        "les tons faibles sont multipliés par 1 − 0,6·(1 − g). Les volutes s'effacent, la "
+        "nébuleuse brillante ne change pas.",
+    )
+    pdf.bold_bullet("Ciel :", "piédestal bleu nuit, R 0,03, V 0,043, B 0,072.")
+    pdf.ln(2)
+    pdf.figures(
+        [
+            ("15_sh2142_lineaire", "Master RGB linéaire"),
+            ("16_sh2142_entree_nbn", "Entrée de NBN : sans étoiles, étirement lié"),
+            ("17_sh2142_nbn_seul", "Après point noir et NBN"),
+            ("18_sh2142_sans_etoiles", "Après couleur, ciel et LHE"),
+        ],
+        width=43,
+    )
+    pdf.figures(
+        [
+            ("19_sh2142_classique", "HOO Composer, Classique, sans rien toucher"),
+            ("20_sh2142_astrowizard", "Référence du calibrage, faite avec AstroWizard"),
+        ],
+        width=66,
+    )
+    pdf.info_box(
+        "Chaque cible garde sa teinte propre. Pour un Hα plus orangé, comme AstroWizard le rend "
+        "sur Sh2-132, mettre « Teinte du Hα » à −5 (mode expert) et « Renfort de l'OIII » à 1,35."
+    )
+
+    # ------------------------------------------------------------------ 6
+    pdf.h1("6. Le retour des étoiles")
     pdf.body(
         "Les étoiles RGB de l'étage A sont d'abord désaturées autour de leur luminance moyenne "
         "(facteur 0,45), pour ne pas jurer avec la palette, puis ajoutées en mode « screen », "
@@ -403,7 +498,6 @@ def build():
     pdf.figures(
         [
             ("12_hoo_orange_v3", "Résultat, préréglage Orange v3"),
-            ("13_hoo_classique", "Même chaîne, préréglage Classique"),
         ],
         width=75,
     )
@@ -421,8 +515,62 @@ def build():
         width=105,
     )
 
-    # ------------------------------------------------------------------ 6
-    pdf.h1("6. L'aperçu")
+    # ------------------------------------------------------------------ 7
+    pdf.h1("7. Choisir le préréglage : l'analyse")
+    pdf.body(
+        "Aucun préréglage ne convient à toutes les cibles : Orange v3 noie l'OIII de SH2-142, et "
+        "le Classique rend IC 405 presque entièrement bleue. Le dialogue analyse donc l'image, au "
+        "premier aperçu ou par le bouton « Analyser », et affiche un conseil. Rien ne change "
+        "sans un clic sur « Appliquer : … »."
+    )
+    pdf.figures(
+        [
+            ("21_sh2142_orange_v3", "SH2-142 en Orange v3 : le cœur OIII s'efface"),
+            ("19_sh2142_classique", "SH2-142 en Classique, le préréglage conseillé"),
+        ],
+        width=62,
+    )
+    pdf.h2("7.1 La mesure")
+    pdf.body(
+        "Elle se fait sur le master linéaire, un pixel sur quatre, en une seconde environ. La "
+        "nébuleuse est l'ensemble des pixels où le Hα dépasse le fond de 5 s, moins les 0,5 % les "
+        "plus brillants (étoiles). On y compare la somme de l'OIII, corrigé de la fuite, à celle "
+        "du Hα :"
+    )
+    pdf.table(
+        ["Rapport OIII/Hα", "Conseil"],
+        [
+            ["0,17 ou moins", "Orange v3"],
+            ["entre 0,17 et 0,20", "le plus proche ; les deux peuvent convenir"],
+            ["0,20 ou plus", "Classique"],
+            ["moins de 0,3 % de nébuleuse", "aucun : à choisir à l'œil"],
+        ],
+        col_widths=[70, 100],
+    )
+    pdf.table(
+        ["Image mesurée", "OIII/Hα", "Conseil"],
+        [
+            ["IC 405, master", "0,163", "Orange v3"],
+            ["SH2-142, master", "0,264", "Classique"],
+            ["SH2-142, empilement brut", "0,212", "Classique, fond élevé signalé"],
+            ["Sh2-132, master", "0,353", "Classique"],
+        ],
+        col_widths=[70, 30, 70],
+    )
+    pdf.warning_box(
+        "Ces seuils sont provisoires : ils reposent sur très peu de cibles jugées à l'œil. Sur un "
+        "recadrage serré, où la nébuleuse remplit le champ, l'analyse ne conseille rien."
+    )
+    pdf.h2("7.2 Le contrôle de l'entrée")
+    pdf.body(
+        "Si la médiane d'un canal dépasse 0,01, le dialogue signale un fond élevé : c'est le signe "
+        "d'un empilement brut (0,029 au moins sur ceux mesurés, contre 0,002 au plus pour les "
+        "masters nettoyés). Le script attend un master dont le gradient est retiré, passé par "
+        "SPCC, BXT et NXT. L'avertissement ne bloque rien."
+    )
+
+    # ------------------------------------------------------------------ 8
+    pdf.h1("8. L'aperçu")
     pdf.body(
         "L'aperçu travaille sur une copie réduite d'un facteur entier, 1200 px au plus sur le "
         "grand côté. Un point a été déterminant : MAS adapte son étirement au bruit du fond. "
@@ -440,13 +588,18 @@ def build():
         "seconde."
     )
     pdf.bullet(
+        "Le premier passage au Classique ajoute quelques secondes, le temps de préparer "
+        "l'entrée de NBN (§ 5.1)."
+    )
+    pdf.bullet(
         "Le zoom (Ajusté, 1:4 à 4:1, molette, glisser) agit sur la copie réduite, sans "
         "aucun calcul."
     )
     pdf.bullet("« Appliquer » relance toute la chaîne en pleine résolution.")
 
-    # ------------------------------------------------------------------ 7
-    pdf.h1("7. Validation sur IC 405")
+    # ------------------------------------------------------------------ 9
+    pdf.h1("9. Validation")
+    pdf.h2("9.1 Orange v3 sur IC 405")
     pdf.body(
         "Le test tests/run_ic405.js applique le préréglage Orange v3, sans rien toucher, au "
         "master linéaire d'IC 405, et compare la version sans étoiles à la version faite à la "
@@ -457,12 +610,27 @@ def build():
         VALIDATION,
         col_widths=[55, 35, 45, 35],
     )
+    pdf.h2("9.2 Classique sur SH2-142")
+    pdf.body(
+        "Le test tests/run_sh2142.js applique le Classique, sans rien toucher, au master de "
+        "SH2-142, et mesure de la même façon sa version sans étoiles et celle d'AstroWizard. "
+        "Hα, OIII et répartition sont mesurés sur les pixels de luminance supérieure à 0,3 :"
+    )
+    pdf.table(
+        ["Mesure", "Script", "AstroWizard", "Tolérance"],
+        VALIDATION_NBN,
+        col_widths=[65, 35, 35, 35],
+    )
 
-    # ------------------------------------------------------------------ 8
-    pdf.h1("8. Limites")
+    # ------------------------------------------------------------------ 10
+    pdf.h1("10. Limites")
     pdf.bullet(
         "Entrée RGB couleur seulement : un Hα et un OIII mono séparés ne sont pas pris "
         "en charge."
+    )
+    pdf.bullet(
+        "Classique calibré sur deux cibles (SH2-142 et Sh2-132) ; seuils de l'analyse "
+        "provisoires."
     )
     pdf.bullet("Seuils automatiques faussés sur un champ sans ciel visible (voir § 3).")
     pdf.bullet(
@@ -479,7 +647,7 @@ def build():
     print("PDF écrit :", OUT, pdf.page_no(), "pages")
 
 
-# Mesures de tests/run_ic405.js (2026-12-22, 184 s en pleine résolution).
+# Mesures de tests/run_ic405.js (2026-12-23, 185 s en pleine résolution).
 VALIDATION = [
     ["Teinte du Hα brillant", "31,7°", "31,7°", "± 1,5°"],
     ["Luminance du ciel", "0,0898", "0,0898", "± 0,005"],
@@ -487,6 +655,17 @@ VALIDATION = [
     ["Luminance du Hα", "0,350", "0,346", "± 0,02"],
     ["Luminance du cœur", "0,648", "0,641", "± 0,02"],
     ["Pixels écrêtés hors étoiles", "0 %", "0 %", "< 0,01 %"],
+]
+
+# Mesures de tests/run_sh2142.js (2026-12-23, 28 s en pleine résolution).
+VALIDATION_NBN = [
+    ["Luminance du ciel", "0,062", "0,069", "± 0,010"],
+    ["Hα : teinte", "14,4°", "11,6°", "± 4°"],
+    ["Hα : saturation ; luminance", "0,34 ; 0,46", "0,35 ; 0,44", "± 0,07 ; ± 0,06"],
+    ["OIII : teinte", "212,3°", "213,5°", "± 6°"],
+    ["OIII : saturation ; luminance", "0,35 ; 0,57", "0,33 ; 0,52", "± 0,07 ; ± 0,06"],
+    ["Pixels blancs / rouges / bleus", "35/28/37 %", "32/31/37 %", "± 8 points"],
+    ["Pixels écrêtés hors étoiles", "0,092 %", "0 %", "< 0,1 %"],
 ]
 
 if __name__ == "__main__":

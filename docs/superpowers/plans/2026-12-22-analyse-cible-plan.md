@@ -38,6 +38,7 @@ Celle du chantier : test d'abord, suite rapide, un commit par étape, mise à jo
 
 ### 4. Suite du chantier Classique NBN
 L'étape 8 de `2026-12-22-classique-nbn-plan.md` (README et PDF) décrit aussi l'analyse : principe, seuils provisoires, table des mesures, avertissement sur l'entrée.
+- **Fait (2026-12-23)** : README, section « Analyse de la cible » ; PDF, § 7.
 
 ## Risques et parades
 

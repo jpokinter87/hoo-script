@@ -143,6 +143,7 @@ Avant le code, on relit `describe_process` pour `NarrowbandNormalization`, `Curv
 - PDF : une section « Classique (NBN) » illustrée sur SH2-142 (`tests/tools/make_pdf.py`, figures réelles). Les figures d'IC 405 restent inchangées.
 - On relance toute la suite, puis `run_ic405` et `run_sh2142`.
 - → **vérifier** : toute la suite PASS, avec la sortie citée. Commit final.
+- **Fait (2026-12-23)** : README et PDF (11 pages) décrivent les deux préréglages et l'analyse de la cible. Figures de SH2-142 : `tests/tools/figures_sh2142.js`. L'ancienne figure 13 (ancien Classique sur IC 405) est retirée ; les autres figures d'IC 405 sont inchangées (régénérées et comparées : écart moyen ≤ 0,04 niveau sur 255). Suite non relancée après la documentation, `src/` étant identique à celui vérifié à l'étape 3 de l'analyse : 49 PASS, `run_ic405` et `run_sh2142` PASS.
 
 ## Risques et parades
 

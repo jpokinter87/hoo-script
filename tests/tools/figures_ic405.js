@@ -21,8 +21,8 @@ function displayStretch(w) {
    if (!pm.executeOn(w.mainView, false)) throw new Error("étirement d'affichage");
 }
 
-function saveFigure(w, dir, name) {
-   HOO.binWindow(w, FIG_BIN);
+function saveFigure(w, dir, name, bin) {
+   HOO.binWindow(w, bin || FIG_BIN);
    var path = dir + "/" + name + ".jpg";
    if (!w.saveAs(path, false, false, false, false)) throw new Error("JPEG non écrit : " + path);
    return name;
@@ -80,24 +80,16 @@ function figures(dir) {
          " * min(1, max(0, (" + idOs + " - " + n(t.porteO) + ")/" + n(t.largeurO) + "))" +
          " * min(1, 2*" + hExpr + ")", "f", 2), "10_og", false);
 
-      // Compositions sans étoiles puis finales, pour les deux préréglages.
-      var names = ["orangeV3", "classic"];
-      for (var i = 0; i < names.length; i++) {
-         var b = HOO.stageB(ch, HOO.PRESETS[names[i]]);
-         temps.push(b.window);
-         if (i === 0) fig(HOO.newImage(b.window.mainView, "$T", "f", 0), "11_hoo_sans_etoiles", false);
-         HOO.addStars(b.window.mainView, ch.starsRGB.mainView, HOO.DEFAULTS_OUT);
-         if (i === 0) {
-            // Détail autour d'AE Aurigae : 1200 px pleine résolution, réduits de moitié.
-            var z = cropWindow(b.window.mainView, 1160, 1840, 1200);
-            temps.push(z);
-            HOO.binWindow(z, 2);
-            if (!z.saveAs(dir + "/14_detail_ae_aurigae.jpg", false, false, false, false))
-               throw new Error("JPEG non écrit : 14_detail_ae_aurigae");
-            made.push("14_detail_ae_aurigae");
-         }
-         made.push(saveFigure(b.window, dir, i === 0 ? "12_hoo_orange_v3" : "13_hoo_classique"));
-      }
+      // Composition Orange v3, sans étoiles puis finale (Classique : figures_sh2142.js).
+      var comp = HOO.stageB(ch, p);
+      temps.push(comp.window);
+      fig(HOO.newImage(comp.window.mainView, "$T", "f", 0), "11_hoo_sans_etoiles", false);
+      HOO.addStars(comp.window.mainView, ch.starsRGB.mainView, HOO.DEFAULTS_OUT);
+      // Détail autour d'AE Aurigae : 1200 px pleine résolution, réduits de moitié.
+      var z = cropWindow(comp.window.mainView, 1160, 1840, 1200);
+      temps.push(z);
+      made.push(saveFigure(z, dir, "14_detail_ae_aurigae", 2));
+      made.push(saveFigure(comp.window, dir, "12_hoo_orange_v3"));
       var txt = [];
       for (var k in t) txt.push(k + " " + t[k].toFixed(4));
       return made.join(", ") + "\nseuils : " + txt.join(", ");
