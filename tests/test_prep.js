@@ -159,8 +159,100 @@ function test_prep_sky() {
    return pass("prep : niveau du ciel");
 }
 
+function prepError(f) {
+   try { f(); } catch (e) { return e.message; }
+   return "";
+}
+
+function test_prep_coordinates() {
+   var w = prepWindow(64, 48, 0.03, 1e-4, null);
+   try {
+      function read(list) {
+         w.keywords = list.map(function (k) { return new FITSKeyword(k[0], k[1], ""); });
+         return PREP.readCoordinates(w);
+      }
+      var c = read([["RA", "334.9375"], ["DEC", "-56.2825"], ["XPIXSZ", "1.45"], ["FOCALLEN", "260."],
+         ["DATE-OBS", "'2026-09-21T12:00:00.000'"]]);
+      assertNear(c.ra, 334.9375, 1e-9, "RA");
+      assertNear(c.dec, -56.2825, 1e-9, "DEC");
+      assertNear(c.scale, 1.1503, 1e-4, "échelle");
+      assertNear(c.jd, 2461305.0, 1e-6, "date julienne, lue en temps universel");
+      assertTrue(c.missing.length === 0, "rien ne manque : " + c.missing);
+
+      c = read([["RA", "0"], ["XPIXSZ", "1.45"]]);
+      assertTrue(c.ra === 0 && c.jd === null, "RA nulle acceptée, date absente");
+      assertTrue(c.missing.join() === "dec,scale", "manque : " + c.missing);
+      // Angle sexagésimal : non lu, plutôt que tronqué à 22.
+      c = read([["RA", "'22 19 45'"]]);
+      assertTrue(c.ra === null, "RA sexagésimale signalée manquante : " + c.ra);
+
+      var msg = prepError(function () { PREP.solve(w, c); });
+      assertTrue(msg.indexOf("Coordonnées absentes") === 0 && msg.indexOf("DEC") > 0, "erreur claire : " + msg);
+   } finally {
+      w.forceClose();
+   }
+   return pass("prep : coordonnées de l'en-tête");
+}
+
+function test_prep_sensors() {
+   var names = PREP.sensorNames();
+   assertTrue(names.length >= 16 && names.indexOf("Sony IMX585") >= 0, "capteurs : " + names.join(", "));
+   var v = PREP.sensorCurve("Sony IMX585").split(",").map(Number);
+   assertTrue(v.length % 2 === 0 && v.every(isFinite) && v[0] === 400 && v[1] === 0.917, "courbe IMX585");
+   var msg = prepError(function () { PREP.sensorCurve("Capteur X"); });
+   assertTrue(msg.indexOf("Capteur inconnu") === 0, "capteur inconnu refusé : " + msg);
+   return pass("prep : courbes des capteurs");
+}
+
+function test_prep_gradient() {
+   // Rampe horizontale de 1e-3 sur toute la largeur. GradientCorrection n'en retire qu'une partie
+   // (82 % ici) : on contrôle la mesure, retiré + restant = rampe, et que l'essentiel est parti.
+   var W = 1700, slope = 1e-3;
+   var w = prepWindow(W, W, 0.028, 5e-5, function (a, W, H) {
+      for (var y = 0; y < H; y++)
+         for (var x = 0; x < W; x++) a[y * W + x] += slope * x / W;
+   });
+   try {
+      var g = PREP.gradient(w);
+      var expected = slope * 5 * PREP.SKY.tile / W;   // entre les centres de la 1re et de la 6e tuile
+      for (var c = 0; c < 3; c++) {
+         var m = PREP.skyTiles(w.mainView.image).map(function (t) { return t.m[c]; });
+         var left = Math.max.apply(null, m) - Math.min.apply(null, m);
+         assertNear(g.removed[c] + left, expected, 0.1 * expected, "retiré + restant, canal " + c);
+         assertTrue(g.removed[c] > 0.7 * expected, "gradient retiré, canal " + c + " : " + g.removed[c]);
+         assertTrue(g.nebula[c] >= 0 && g.nebula[c] <= left, "nébuleuse, canal " + c + " : " + g.nebula[c]);
+      }
+   } finally {
+      w.forceClose();
+   }
+   return pass("prep : gradient");
+}
+
+function test_prep_pedestal() {
+   // Troisième canal déjà sous la cible : il est relevé.
+   var sky = [0.0281, 0.0267, 0.0015];
+   var w = prepWindow(1300, 1300, 0, 0, function (a, W, H, c) {
+      var n = noiseImage(W, H, sky[c], 5e-5, 400 + c);
+      n.getSamples(a, new Rect(0, 0, W, H), 0);
+      n.free();
+      if (c === 0) for (var i = 0; i < 1690; i++) a[i] = 0;   // 0,1 % du canal
+   });
+   try {
+      var p = PREP.pedestal(w), s = PREP.skyLevels(w.mainView.image);
+      for (var c = 0; c < 3; c++) {
+         assertNear(p.removed[c], sky[c] - 0.002, 3e-6, "piédestal du canal " + c);
+         assertNear(s[c], 0.002, 1e-6, "ciel du canal " + c);
+      }
+      assertNear(p.clipped, 0.001 / 3, 1e-9, "part écrêtée : les pixels déjà vides seulement");
+   } finally {
+      w.forceClose();
+   }
+   return pass("prep : piédestal");
+}
+
 function test_prep() {
    return [test_prep_edges_clean(), test_prep_edges_noisy(), test_prep_edges_corner(),
       test_prep_edges_nebula(), test_prep_edges_too_wide(), test_prep_crop(), test_prep_copy(),
-      test_prep_sky()].join("\n");
+      test_prep_sky(), test_prep_coordinates(), test_prep_sensors(), test_prep_gradient(),
+      test_prep_pedestal()].join("\n");
 }

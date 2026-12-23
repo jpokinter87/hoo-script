@@ -34,6 +34,8 @@ Celle des chantiers précédents : test d'abord, suite rapide, un commit par ét
 - **Tests d'abord** : coordonnées lues ou absentes (en-têtes synthétiques) ; courbe `Sony IMX585` identique à celle du journal ; capteur inconnu → erreur ; ciel ramené à 0,002 par canal, sans pixel écrêté.
 - → **vérifier** : suite rapide PASS. Sur l'autocrop de Sh2-132 : échelle résolue 1,124"/px ± 0,002, piédestaux à 1 % de ceux du passage manuel (0,028093 / 0,028275 / 0,026725). Commit.
 
+- **Fait (2026-12-23)** : suite rapide 61 PASS (57 + 4). Autocrop de Sh2-132 : échelle 1,1235"/px, 3863 points de contrôle ; piédestaux 0,028052 / 0,028252 / 0,026699 (écart maximal avec le passage manuel : 0,15 %), aucun échantillon écrêté ; courbe du capteur identique à celle du journal ; environ 9 s en tout. Rapport gradient / nébuleuse mesuré par tuiles : 0,18 / 0,41 / 0,68 (R / V / B). Il n'est pas comparable au 0,31 de la spec, calculé autrement : le seuil de l'étape 3 se fixera sur la nouvelle mesure. `ImageSolver` à inclure à l'étape 4 : `src/scripts/ImageSolver/ImageSolver.js` (celui de `AdP/` est déprécié, et son interface diffère).
+
 ### 3. Chaîne complète
 - `PREP.sharpen` (BXT), réduction du bruit par `HOO.denoise`, `PREP.neutralSky`, puis `PREP.process(srcView, params)` : enchaîne, chronomètre, contrôle l'annulation entre deux étapes, garde les intermédiaires si demandé, ferme tout en cas d'erreur. Rend `{ window, report }`.
 - `PREP.reportText(report)` : texte du bilan, séparé du dialogue pour être testé.

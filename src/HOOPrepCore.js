@@ -165,8 +165,8 @@ PREP.crop = function (window, m) {
 
 PREP.SKY = { tile: 240, margin: 80, count: 16 };
 
-// Ciel de chaque canal : médiane des médianes des tuiles les plus sombres (somme des canaux).
-PREP.skyLevels = function (image) {
+// Médianes par canal des tuiles de l'image : [{ m: [R, V, B], sum }].
+PREP.skyTiles = function (image) {
    var S = PREP.SKY, tiles = [], N = image.numberOfChannels;
    for (var y = S.margin; y + S.tile <= image.height - S.margin; y += S.tile)
       for (var x = S.margin; x + S.tile <= image.width - S.margin; x += S.tile) {
@@ -179,9 +179,188 @@ PREP.skyLevels = function (image) {
       }
    if (tiles.length < S.count)
       throw new Error("Image trop petite pour mesurer le ciel (" + image.width + " × " + image.height + " px).");
-   tiles.sort(function (a, b) { return a.sum - b.sum; });
-   var dark = tiles.slice(0, S.count), sky = [];
-   for (var k = 0; k < N; k++)
-      sky.push(PREP.median(dark.map(function (t) { return t.m[k]; })));
-   return sky;
+   return tiles;
+};
+
+// Ciel de chaque canal : médiane des médianes des tuiles les plus sombres (somme des canaux).
+PREP.skyOfTiles = function (tiles) {
+   var dark = tiles.slice().sort(function (a, b) { return a.sum - b.sum; }).slice(0, PREP.SKY.count);
+   return dark[0].m.map(function (_, c) {
+      return PREP.median(dark.map(function (t) { return t.m[c]; }));
+   });
+};
+
+PREP.skyLevels = function (image) { return PREP.skyOfTiles(PREP.skyTiles(image)); };
+
+// ---------------------------------------------------------------------------
+// Résolution astrométrique
+// ---------------------------------------------------------------------------
+
+// Coordonnées de départ lues dans l'en-tête : { ra, dec } en degrés, scale en "/px, jd (date
+// julienne de la prise de vue, ou null). Une valeur illisible vaut null et figure dans missing.
+PREP.readCoordinates = function (window) {
+   var kw = {};
+   window.keywords.forEach(function (k) {
+      if (!(k.name in kw)) kw[k.name] = String(k.value).replace(/'/g, "").trim();
+   });
+   function num(name) {
+      return kw[name] && isFinite(Number(kw[name])) ? Number(kw[name]) : null;
+   }
+   var pix = num("XPIXSZ"), focal = num("FOCALLEN");
+   var date = kw["DATE-OBS"] || "";
+   var ms = Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(date) || date.indexOf("T") < 0 ? date : date + "Z");
+   var r = {
+      ra: num("RA"),
+      dec: num("DEC"),
+      scale: pix > 0 && focal > 0 ? 206.265 * pix / focal : null,
+      jd: isNaN(ms) ? null : ms / 86400000 + 2440587.5
+   };
+   r.missing = ["ra", "dec", "scale"].filter(function (k) { return r[k] === null; });
+   return r;
+};
+
+PREP.COORD_LABELS = { ra: "ascension droite (RA)", dec: "déclinaison (DEC)", scale: "échelle (FOCALLEN, XPIXSZ)" };
+
+// L'échelle réelle peut différer de celle de l'en-tête (drizzle, rééchantillonnage).
+PREP.SCALE_FACTORS = [1, 0.5, 2, 1 / 3, 3];
+
+// Résout l'image avec ImageSolver et Gaia DR3/SP. Rend { scale, controlPoints }.
+PREP.solve = function (window, coords) {
+   var missing = ["ra", "dec", "scale"].filter(function (k) { return !isFinite(coords[k]) || coords[k] === null; });
+   if (missing.length)
+      throw new Error("Coordonnées absentes de l'en-tête : " +
+         missing.map(function (k) { return PREP.COORD_LABELS[k]; }).join(", ") + ".");
+
+   var S = new ImageSolver;
+   S.initialize(window, false);
+   // initialize() reprend les derniers réglages de la fenêtre ImageSolver : on coupe ceux qui
+   // ouvrent des fenêtres ou écrivent des fichiers.
+   var c = S.solverCfg;
+   ["generateDistortModel", "showStars", "showStarMatches", "showDistortion",
+      "showSimplifiedSurfaces", "generateErrorImg"].forEach(function (k) { c[k] = false; });
+   c.recursiveSplines = true;
+   c.catalogMode = CatalogMode.LocalXPSDServer;
+   c.catalog = "GaiaDR3SP_XPSD";
+
+   var cause = "";
+   for (var i = 0; i < PREP.SCALE_FACTORS.length; i++) {
+      HOO.checkAbort();
+      var m = S.metadata;
+      m.ra = coords.ra;
+      m.dec = coords.dec;
+      m.useFocal = false;
+      m.resolution = coords.scale * PREP.SCALE_FACTORS[i] / 3600;
+      // En dernier : changer les autres valeurs peut l'effacer, et le catalogue l'exige.
+      m.observationTime = coords.jd || Date.now() / 86400000 + 2440587.5;
+      try {
+         S.solveImage(window);
+         if (window.hasAstrometricSolution) return PREP.solutionInfo(window);
+      } catch (e) {
+         cause = e.message || String(e);
+      }
+   }
+   throw new Error("La résolution astrométrique a échoué" + (cause ? " (" + cause + ")" : "") +
+      ". Vérifiez les coordonnées, l'échelle et la base Gaia DR3/SP.");
+};
+
+// Échelle au centre ("/px) et nombre de points de contrôle de la solution (null si non indiqué).
+PREP.solutionInfo = function (window) {
+   var img = window.mainView.image, d = Math.min(1000, Math.floor(img.width / 4)), k = Math.PI / 180;
+   var p = window.imageToCelestial(new Point(img.width / 2, img.height / 2));
+   var q = window.imageToCelestial(new Point(img.width / 2 + d, img.height / 2));
+   // Formule de haversine, précise aux petits angles.
+   var u = Math.sin((q.y - p.y) * k / 2), v = Math.sin((q.x - p.x) * k / 2);
+   var angle = 2 * Math.asin(Math.sqrt(u * u + Math.cos(p.y * k) * Math.cos(q.y * k) * v * v));
+   var n = /Control points[ .:]*(\d+)/.exec(window.astrometricSolutionSummary());
+   return { scale: angle / k * 3600 / d, controlPoints: n ? Number(n[1]) : null };
+};
+
+// ---------------------------------------------------------------------------
+// Gradient et piédestal
+// ---------------------------------------------------------------------------
+
+// GradientCorrection par défaut. Rend, par canal, l'amplitude du gradient retiré et celle de la
+// nébuleuse (tuile la plus claire moins le ciel, après correction).
+PREP.gradient = function (window) {
+   var before = PREP.skyTiles(window.mainView.image);
+   var P = new GradientCorrection;
+   P.noGUIMessages = true;
+   HOO.checkAbort();
+   if (!P.executeOn(window.mainView, false))
+      throw new Error("GradientCorrection a échoué.");
+   var after = PREP.skyTiles(window.mainView.image), sky = PREP.skyOfTiles(after);
+   var removed = [], nebula = [];
+   sky.forEach(function (s, c) {
+      var d = before.map(function (t, i) { return t.m[c] - after[i].m[c]; });
+      removed.push(Math.max.apply(null, d) - Math.min.apply(null, d));
+      nebula.push(Math.max.apply(null, after.map(function (t) { return t.m[c]; })) - s);
+   });
+   return { removed: removed, nebula: nebula };
+};
+
+PREP.SKY_TARGET = 0.002;
+
+// Ramène le ciel de chaque canal à SKY_TARGET. Rend { removed, clipped } : valeur retirée par
+// canal, et part des échantillons nuls après l'opération.
+PREP.pedestal = function (window) {
+   var view = window.mainView;
+   var removed = PREP.skyLevels(view.image).map(function (s) { return s - PREP.SKY_TARGET; });
+   HOO.applyRGB(view, removed.map(function (p) { return "$T-(" + HOO.num(p) + ")"; }), "", "piédestal");
+   return { removed: removed, clipped: PREP.zeroFraction(view.image) };
+};
+
+PREP.zeroFraction = function (image) {
+   var a = new Float32Array(image.width * image.height), r = new Rect(0, 0, image.width, image.height), n = 0;
+   for (var c = 0; c < image.numberOfChannels; c++) {
+      image.getSamples(a, r, c);
+      for (var i = 0; i < a.length; i++) if (a[i] <= 0) n++;
+   }
+   return n / (a.length * image.numberOfChannels);
+};
+
+// ---------------------------------------------------------------------------
+// Étalonnage des couleurs (SPCC)
+// ---------------------------------------------------------------------------
+
+// Courbes de rendement des capteurs fournies avec PixInsight : { nom: "longueur,valeur,…" }.
+PREP.sensorCurves = function () {
+   var s = File.readTextFile(CoreApplication.libraryDirPath + "/filters.xspd");
+   var re = /<Filter name="([^"]+)" channel="Q"[^>]*? data="([^"]+)"/g, curves = {}, m;
+   while ((m = re.exec(s)) !== null) curves[m[1]] = m[2];
+   return curves;
+};
+
+PREP.sensorNames = function () { return Object.keys(PREP.sensorCurves()).sort(); };
+
+PREP.sensorCurve = function (name) {
+   var curve = PREP.sensorCurves()[name];
+   if (!curve) throw new Error("Capteur inconnu de PixInsight : " + name + ".");
+   return curve;
+};
+
+// filter : { ha, haWidth, oiii, oiiiWidth } en nm ; Hα dans R, OIII dans V et B.
+PREP.spcc = function (window, filter, sensor) {
+   var P = new SpectrophotometricColorCalibration;
+   P.applyCalibration = true;
+   P.narrowbandMode = true;
+   P.generateGraphs = false;
+   P.generateStarMaps = false;
+   P.generateTextFiles = false;
+   P.neutralizeBackground = true;
+   P.psfStructureLayers = 5;
+   P.psfMinSNR = 10;
+   P.psfAllowClusteredSources = true;
+   P.psfType = 4;
+   P.psfGrowth = 1.25;
+   P.psfMaxStars = 4096;
+   P.psfChannelSearchTolerance = 2;
+   P.redFilterWavelength = filter.ha;
+   P.redFilterBandwidth = filter.haWidth;
+   P.greenFilterWavelength = P.blueFilterWavelength = filter.oiii;
+   P.greenFilterBandwidth = P.blueFilterBandwidth = filter.oiiiWidth;
+   P.deviceQECurve = PREP.sensorCurve(sensor);
+   P.deviceQECurveName = sensor;
+   HOO.checkAbort();
+   if (!P.executeOn(window.mainView, false))
+      throw new Error("L'étalonnage des couleurs (SPCC) a échoué.");
 };
