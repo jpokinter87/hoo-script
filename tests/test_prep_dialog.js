@@ -47,6 +47,22 @@ function test_prep_dialog_controls() {
    return pass("dialogue prep : contrôles et mémorisation");
 }
 
+function test_prep_dialog_view() {
+   var a = prepWindow(64, 48, 0.03, 1e-4, null), b = prepWindow(64, 48, 0.03, 1e-4, null);
+   try {
+      var active = ImageWindow.activeWindow, other = !active.isNull && active.mainView.id === a.mainView.id ? b : a;
+      var d = new HOOPrepDialog(other.mainView);
+      assertTrue(d.targetView.id === other.mainView.id, "vue demandée choisie : " + d.targetView.id);
+      assertTrue(d.viewList.currentView.id === other.mainView.id, "vue demandée dans la liste");
+      d = new HOOPrepDialog();
+      assertTrue(active.isNull ? d.targetView === null : d.targetView.id === active.mainView.id, "sans vue : image active");
+   } finally {
+      a.forceClose();
+      b.forceClose();
+   }
+   return pass("dialogue prep : vue de départ");
+}
+
 function test_prep_dialog_coordinates() {
    var w = prepWindow(64, 48, 0.03, 1e-4, null), d = new HOOPrepDialog();
    try {
@@ -107,7 +123,7 @@ function test_prep_dialog_missing_tools() {
 
 function test_prep_dialog_run() {
    var process = PREP.process, w = prepWindow(64, 48, 0.03, 1e-4, null), d = new HOOPrepDialog();
-   var errors = [], reports = [], got = null;
+   var errors = [], reports = [], got = null, masters = [];
    d.showError = function (e) { errors.push(e.message); };
    d.showReport = function (t) { reports.push(t); };
    try {
@@ -121,12 +137,14 @@ function test_prep_dialog_run() {
       d.runProcess();
       assertTrue(errors.length === 2 && errors[1].indexOf("Coordonnées absentes") === 0, "erreur affichée : " + errors);
       assertTrue(d.enabled && reports.length === 0, "dialogue rendu à l'utilisateur");
+      assertTrue(d.resultView === null, "aucun master après une erreur");
 
       setHeader(w, PREP_HEADER);
       d.setTarget(w.mainView);
       PREP.process = function (view, p) {
          got = { id: view.id, p: p };
-         return { report: {
+         masters.push(prepWindow(64, 48, 0.001, 1e-4, null));
+         return { window: masters[masters.length - 1], report: {
             result: "X_master", width: 1, height: 1, margins: null, solution: { scale: 1, controlPoints: 9, reused: false },
             gradient: null, pedestal: [0, 0, 0], sky: [0, 0, 0], clipped: 0, times: []
          } };
@@ -136,9 +154,16 @@ function test_prep_dialog_run() {
       assertNear(got.p.coords.ra, 334.9375, 1e-6, "coordonnées transmises");
       assertTrue(reports.length === 1 && reports[0].indexOf("X_master") > 0, "bilan affiché : " + reports);
       assertTrue(PREP.loadSettings().crop === false, "réglages mémorisés à l'exécution");
+      assertTrue(d.resultView.id === masters[0].mainView.id, "master produit : " + d.resultView);
+      d.runProcess();
+      assertTrue(masters.length === 2 && d.resultView.id === masters[1].mainView.id, "dernier master gardé");
+      PREP.process = function () { throw new Error("échec"); };
+      d.runProcess();
+      assertTrue(errors.length === 3 && d.resultView.id === masters[1].mainView.id, "master gardé après un échec");
    } finally {
       PREP.process = process;
       w.forceClose();
+      masters.forEach(function (m) { m.forceClose(); });
    }
    return pass("dialogue prep : exécution et erreurs");
 }
@@ -147,7 +172,7 @@ function test_prep_dialog() {
    var saved = PREP.SETTINGS_PREFIX, out = [];
    PREP.SETTINGS_PREFIX = "HOOPrepTest/";
    try {
-      [test_prep_settings, test_prep_dialog_controls, test_prep_dialog_coordinates,
+      [test_prep_settings, test_prep_dialog_controls, test_prep_dialog_view, test_prep_dialog_coordinates,
          test_prep_dialog_missing_tools, test_prep_dialog_run].forEach(function (t) {
          clearPrepSettings();
          out.push(t());

@@ -23,6 +23,7 @@ Test d'abord, suite rapide, un commit local par étape, mise à jour de `.claude
 - **Tests d'abord**, `tests/test_prep_dialog.js` : une vue passée au constructeur est choisie, même si une autre est active ; `resultView` vaut `null` au départ et après une erreur, puis la vue du dernier master après deux exécutions. La version factice de `PREP.process` doit désormais rendre aussi `window`.
 - Puis le code : `constructor(view)` facultatif et `resultView`, affecté dans `runProcess()`.
 - → **vérifier** : `test_prep()` et `test_prep_dialog()` PASS. Commit.
+- **Fait (2026-12-23)** : 21 PASS (`test_prep_dialog()` 6, dont « vue de départ » nouveau ; `test_prep()` 15), aucune vue oubliée. Un échec après un succès garde le master déjà produit. Vraies inclusions non essayées : étape 2.
 
 ### 2. Analyse automatique et bouton dans HOO Composer
 - **Tests d'abord** :
