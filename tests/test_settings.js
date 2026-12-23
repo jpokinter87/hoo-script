@@ -42,6 +42,7 @@ function test_matchPreset() {
    p.keepStarless = true; // option de sortie : hors préréglage
    assertTrue(HOO.matchPreset(p) === "orangeV3", "valeurs ignorées");
    var c = HOO.presetParams("classic");
+   c.nbnO3Auto = false;
    c.nbnO3Boost = 1.2;
    assertTrue(HOO.matchPreset(c) === "custom" && c.method === "nbn", "réglage NBN bougé → Personnalisé, mode gardé");
    c = HOO.presetParams("classic");
@@ -122,9 +123,14 @@ function test_simpleLevel() {
       "starsF", "starsSat"];
    assertTrue(f.num === expF.sort().join(","), "simplifié, formules : " + f.num);
    assertTrue(n.num === expN.sort().join(","), "simplifié, NBN : " + n.num);
-   assertTrue(f.bools === "keepStarless" && n.bools === "keepStarless", "option simplifiée : " + f.bools + " / " + n.bools);
+   assertTrue(f.bools === "keepStarless" && n.bools === "nbnO3Auto,keepStarless", "option simplifiée : " + f.bools + " / " + n.bools);
    var p = HOO.presetParams("orangeV3");
    assertTrue(p.expert === false, "niveau simplifié par défaut");
+   var a = HOO.presetParams("classic");
+   a.nbnO3Boost = 1.13;                           // valeur trouvée par le renfort automatique
+   assertTrue(HOO.matchPreset(a) === "classic", "renfort automatique : toujours Classique");
+   a.nbnO3Auto = false;
+   assertTrue(HOO.matchPreset(a) === "custom", "renfort imposé : Personnalisé");
    p.expert = true;
    assertTrue(HOO.matchPreset(p) === "orangeV3", "expert ignoré par matchPreset");
    assertTrue(!("expert" in HOO.toProcessParams(p)), "expert absent des paramètres du calcul");
@@ -157,7 +163,7 @@ function test_paramModes() {
    ["kLeak", "nxtHa", "nxtO", "nxtOn", "nxtOnDetail", "sigmaSmooth", "sigmaFine"].forEach(function (k) {
       assertTrue(!HOO.paramInMode(byKey[k], "nbn"), "canal Hα/OIII masqué en NBN : " + k);
    });
-   ["nbnTarget", "nxtRGB", "nbnBlendMode", "nbnHaBlend", "nbnO3Boost", "nbnShadowpoint", "nbnHighlight",
+   ["nbnTarget", "nxtRGB", "nbnBlendMode", "nbnHaBlend", "nbnO3Auto", "nbnO3Boost", "nbnShadowpoint", "nbnHighlight",
       "nbnBrightness", "nbnScnr", "contrastC", "satC", "satFaint", "dimFaint", "keepHa", "satLo", "satHi", "satMax", "hueHa", "skyCR", "skyCG", "skyCB", "kNc"].forEach(function (k) {
       assertTrue(byKey[k] !== undefined, "réglage NBN dans le dialogue : " + k);
    });
@@ -203,6 +209,12 @@ function test_settingsMigration() {
       r = HOO.loadSettings(prefix);
       assertTrue(r.method === "nbn" && r.preset === "classic", "v2 : mode relu");
       assertNear(r.nbnO3Boost, 1.2, 1e-12, "v2 : réglage NBN relu");
+      assertTrue(r.nbnO3Auto === true, "v2 : renfort automatique relu");
+      Settings.remove(prefix + "nbnO3Auto");         // réglages d'avant le renfort automatique
+      assertTrue(HOO.loadSettings(prefix).nbnO3Auto === false, "renfort choisi à la main gardé");
+      HOO.saveSettings(HOO.presetParams("classic"), prefix);
+      Settings.remove(prefix + "nbnO3Auto");
+      assertTrue(HOO.loadSettings(prefix).nbnO3Auto === true, "renfort du préréglage → automatique");
       assertTrue(r.noirC_on === true && Math.abs(r.noirC_val - 0.07) < 1e-12, "v2 : point noir imposé relu");
    } finally {
       clearTestSettings(prefix);

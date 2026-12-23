@@ -475,7 +475,7 @@ HOO.DEFAULTS_B = {
 // Réglages du mode NBN (« Classique »). Calibrés sur SH2-142 (2026-12-22), repris le 2026-12-23
 // avec SH2-132 (volutes bleues). SH2-142 en pleine résolution, mesures de tests/measure_hoo.js :
 // ciel L 0,062 (RGB 0,044/0,058/0,089), Hα 14,3° s 0,35 L 0,42, OIII 212,3° s 0,34 L 0,53,
-// blanc/rouge/bleu 35/32/33 %, contre 0,069 ; 11,6° 0,35 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 %
+// blanc/rouge/bleu 34/33/32 %, contre 0,069 ; 11,6° 0,35 0,44 ; 213,5° 0,33 0,52 ; 32/31/37 %
 // pour la référence. Leviers : nbnO3Boost règle la part
 // rouge/bleu ; nbnHaBlend lie les teintes du Hα et de l'OIII (gardé à la valeur d'AstroWizard),
 // d'où hueHa pour le Hα seul ; contrastC > 0 fait basculer la répartition vers le rouge.
@@ -485,6 +485,7 @@ HOO.DEFAULTS_NBN = {
    nbnTarget: 0.15,                        // médiane visée par l'étirement lié de l'entrée NBN
    kNc: -2.5, contrastC: 0,                // point noir m_L + kNc·s_L, contraste (0 = aucun)
    nbnBlendMode: 1,                        // Blend_Mode1 (énumération 0)
+   nbnO3Auto: true,                        // renfort de l'OIII cherché par HOO.nbnAutoBoost
    nbnHaBlend: 0.529, nbnO3Boost: 1.45, nbnShadowpoint: 1,
    nbnHighlight: 1.25, nbnBrightness: 0.92, nbnScnr: 0,
    satC: 5, hueHa: -15,                    // saturation de la nébuleuse, rotation du Hα (°)
@@ -619,11 +620,64 @@ HOO.nbnKeepExpr = function (keepHa) {
 // tombait trop bas et le fond restait clair. SH2-142 (0,028) n'est pas concerné.
 HOO.NBN_SKY_S_MAX = 0.03;
 
+// Renfort automatique de l'OIII : équilibre visé, moyenne de B − R là où L > lum (SH2-142 rend
+// 0,012 au renfort 1,45), et bornes de la recherche (pas de bleu fabriqué sans OIII).
+HOO.NBN_AUTO = { balance: 0.012, lum: 0.15, min: 1, max: 1.7, size: 480, steps: 6 };
+
+// Moyenne de B − R là où la luminance dépasse HOO.NBN_AUTO.lum ; NaN si aucun pixel.
+HOO.blueRedBalance = function (img) {
+   var r = new Rect(0, 0, img.width, img.height), a = [], s = 0, n = 0;
+   for (var c = 0; c < 3; c++) {
+      a.push(new Float32Array(img.width * img.height));
+      img.getSamples(a[c], r, c);
+   }
+   for (var i = 0; i < a[0].length; i++)
+      if (HOO.LUMA[0] * a[0][i] + HOO.LUMA[1] * a[1][i] + HOO.LUMA[2] * a[2][i] > HOO.NBN_AUTO.lum) {
+         s += a[2][i] - a[0][i];
+         n++;
+      }
+   return n ? s / n : NaN;
+};
+
+// Renfort de l'OIII qui donne à la cible l'équilibre bleu/rouge visé, par dichotomie sur une copie
+// réduite de l'entrée NBN. Les couleurs sont celles du préréglage : le renfort ne dépend que de la
+// cible, et les curseurs gardent leur effet. sL : statistiques de la luminance de src. Gardé dans ch.
+HOO.nbnAutoBoost = function (ch, src, sL, p) {
+   var key = p.nbnTarget + "/" + p.nxtRGB, A = HOO.NBN_AUTO, ref = HOO.PRESETS.classic;
+   if (ch.o3AutoKey === key) return ch.o3Auto;
+   var w = HOO.newImage(src.mainView, "$T", "bal", 0);
+   try {
+      var img = w.mainView.image;
+      HOO.binWindow(w, Math.ceil(Math.max(img.width, img.height) / A.size));
+      var q = HOO.withDefaults({ nbnO3Auto: false, lhe1: false, lhe2: false,
+         noirC: sL.m + ref.kNc * Math.min(sL.s, HOO.NBN_SKY_S_MAX), nbnTarget: p.nbnTarget, nxtRGB: p.nxtRGB }, ref);
+      function balance(boost) {
+         q.nbnO3Boost = boost;
+         var b = HOO.stageBNbn({ RGB_st: w, RGB_stKey: q.nbnTarget, RGB_n: w, RGB_nKey: q.nxtRGB }, q);
+         try { return HOO.blueRedBalance(b.window.mainView.image); } finally { b.window.forceClose(); }
+      }
+      var boost = ref.nbnO3Boost;
+      if (!isNaN(balance(boost))) {
+         var lo = A.min, hi = A.max;
+         for (var i = 0; i < A.steps; i++) {
+            boost = (lo + hi) / 2;
+            if (balance(boost) < A.balance) lo = boost; else hi = boost;
+         }
+         boost = (lo + hi) / 2;
+      }
+      ch.o3Auto = boost;
+      ch.o3AutoKey = key;
+      return boost;
+   } finally {
+      w.forceClose();
+   }
+};
+
 // Mode NBN : NarrowbandNormalization sur le RGB sans étoiles débruité (HOO.nbnInput).
 // Point noir noirC = m_L + kNc·min(s_L, NBN_SKY_S_MAX) (luminance ; p.noirC numérique l'impose),
 // décalé par canal de m_c − m_L : le fond entre neutre dans NBN, sinon il en sort bleu. Contraste
 // x + contrastC·x(1 − x)(2x − 1) (monotone pour |contrastC| ≤ 1, fixe 0, ½ et 1), NBN,
-// couleur (HOO.nbnColorExprs), passes LHE. Rend { window, thresholds: { noirC } }.
+// couleur (HOO.nbnColorExprs), passes LHE. Rend { window, thresholds: { noirC }, o3Boost }.
 HOO.stageBNbn = function (ch, p) {
    var n = HOO.num;
    var src = HOO.nbnInput(ch, p);
@@ -634,6 +688,7 @@ HOO.stageBNbn = function (ch, p) {
       var sL = HOO.robustStats(lw.mainView.image);
       var noirC = typeof p.noirC === "number" && isFinite(p.noirC) ? p.noirC : sL.m + p.kNc * Math.min(sL.s, HOO.NBN_SKY_S_MAX);
       noirC = Math.min(noirC, 1 - HOO.EPS);
+      var o3Boost = p.nbnO3Auto ? HOO.nbnAutoBoost(ch, src, sL, p) : p.nbnO3Boost;
 
       // 1. Point noir et contraste, sur une copie (l'entrée sert de cache).
       out = HOO.newImage(src.mainView, "$T", "HOO_sl", 0);
@@ -653,7 +708,7 @@ HOO.stageBNbn = function (ch, p) {
       N.blendMode = [NarrowbandNormalization.Blend_Mode1, NarrowbandNormalization.Blend_Mode2,
          NarrowbandNormalization.Blend_Mode3][p.nbnBlendMode - 1];
       N.haBlend = p.nbnHaBlend;
-      N.o3Boost = p.nbnO3Boost;
+      N.o3Boost = o3Boost;
       N.s2Boost = 1;
       N.shadowpoint = p.nbnShadowpoint;
       N.highlightReduction = p.nbnHighlight;
@@ -672,7 +727,7 @@ HOO.stageBNbn = function (ch, p) {
       if (p.lhe1) HOO.lhe(out.mainView, p.lhe1Radius * p.scale, p.lhe1Slope, p.lhe1Amount);
       if (p.lhe2) HOO.lhe(out.mainView, p.lhe2Radius * p.scale, p.lhe2Slope, p.lhe2Amount);
 
-      return { window: out, thresholds: { noirC: noirC } };
+      return { window: out, thresholds: { noirC: noirC }, o3Boost: o3Boost };
    } catch (e2) {
       if (out && !out.isNull) out.forceClose();
       throw e2;
@@ -792,7 +847,8 @@ HOO.freeId = function (base) {
 // Chaîne complète : master RGB linéaire → vue <id>_HOO (et <id>_HOO_starless en option).
 // params : préréglage (params.preset, « orangeV3 » par défaut) complété par les réglages
 // des étages A et B et de DEFAULTS_OUT. La vue source n'est jamais modifiée.
-// Rend { hoo, starless, thresholds } (starless vaut null sans keepStarless).
+// Rend { hoo, starless, thresholds, o3Boost } (starless vaut null sans keepStarless ; o3Boost :
+// renfort appliqué, mode NBN seulement).
 HOO.process = function (srcView, params) {
    params = params || {};
    if (!srcView.image.isColor)
@@ -818,7 +874,7 @@ HOO.process = function (srcView, params) {
          b.window.show();
          if (starless) starless.show();
       }
-      return { hoo: b.window, starless: starless, thresholds: b.thresholds };
+      return { hoo: b.window, starless: starless, thresholds: b.thresholds, o3Boost: b.o3Boost };
    } catch (e) {
       if (b && !b.window.isNull) b.window.forceClose();
       if (starless && !starless.isNull) starless.forceClose();
@@ -842,7 +898,7 @@ HOO.STAGE_A_KEYS = ["kLeak", "masTarget", "masAggressiveness", "masDRC", "masCon
 // cache : objet gardé par l'appelant entre deux aperçus, libéré par HOO.disposePreview.
 // L'étage A n'est recalculé que si la source ou un réglage de l'étage A a changé ; il étire
 // en pleine résolution puis réduit d'un facteur entier (plus grand côté ≤ maxSize).
-// Rend { window, thresholds, scale, timeA, timeB } (temps en s, timeA = 0 si cache réutilisé) ;
+// Rend { window, thresholds, o3Boost, scale, timeA, timeB } (temps en s, timeA = 0 si cache réutilisé) ;
 // window est une ImageWindow cachée (HOO avec étoiles) à fermer par l'appelant.
 HOO.previewUpdate = function (cache, srcView, params, maxSize) {
    params = params || {};
@@ -879,7 +935,7 @@ HOO.previewUpdate = function (cache, srcView, params, maxSize) {
       b.window.forceClose();
       throw e;
    }
-   return { window: b.window, thresholds: b.thresholds, scale: cache.scale,
+   return { window: b.window, thresholds: b.thresholds, o3Boost: b.o3Boost, scale: cache.scale,
       timeA: timeA, timeB: (Date.now() - t1) / 1000 };
 };
 
@@ -1086,6 +1142,7 @@ HOO.PARAMS = [
    { group: "N", key: "nxtRGB", label: "Entrée : NXT", min: 0, max: 1, prec: 2, modes: ["nbn"] },
    { group: "N", key: "nbnBlendMode", label: "Mode de mélange (1 à 3)", min: 1, max: 3, prec: 0, modes: ["nbn"] },
    { group: "N", key: "nbnHaBlend", label: "Mélange du Hα", min: 0, max: 1, prec: 3, simple: true, modes: ["nbn"] },
+   { group: "N", key: "nbnO3Auto", label: "Renfort de l'OIII automatique", type: "bool", simple: true, modes: ["nbn"] },
    { group: "N", key: "nbnO3Boost", label: "Renfort de l'OIII", min: 0.5, max: 2, prec: 3, simple: true, modes: ["nbn"] },
    { group: "N", key: "nbnShadowpoint", label: "Point d'ombre", min: 0, max: 1, prec: 3, modes: ["nbn"] },
    { group: "N", key: "nbnHighlight", label: "Réduction des hautes lumières", min: 0.5, max: 2, prec: 3, modes: ["nbn"] },
@@ -1150,6 +1207,7 @@ HOO.matchPreset = function (s) {
       for (var i = 0; i < HOO.PARAMS.length && same; i++) {
          var d = HOO.PARAMS[i];
          if (d.noPreset) continue;
+         if (d.key === "nbnO3Boost" && s.nbnO3Auto) continue;   // valeur trouvée, pas choisie
          same = d.type === "bool" ? s[d.key] === ref[d.key] : Math.abs(s[d.key] - ref[d.key]) < 1e-9;
       }
       for (var j = 0; j < HOO.MANUAL_THRESHOLDS.length && same; j++)
@@ -1219,6 +1277,11 @@ HOO.loadSettings = function (prefix) {
    for (var i = 1; i < keys.length; i++) {
       var v = Settings.read(prefix + keys[i], HOO.settingType(s, keys[i]));
       if (Settings.lastReadOK) s[keys[i]] = v;
+      // Réglages d'avant le renfort automatique : un renfort choisi à la main reste imposé.
+      else if (keys[i] === "nbnO3Auto") {
+         var b = Settings.read(prefix + "nbnO3Boost", DataType.Real64);
+         if (Settings.lastReadOK) s.nbnO3Auto = Math.abs(b - HOO.PRESETS[name].nbnO3Boost) < 1e-9;
+      }
    }
    return s;
 };

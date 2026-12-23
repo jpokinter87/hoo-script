@@ -86,7 +86,8 @@ réglages affichés dépendent du préréglage.
 |---|---|
 | Point noir (kNc) | Plus grand : fond plus sombre |
 | Mélange du Hα | Part du Hα mêlée à l'OIII ; déplace les deux teintes à la fois |
-| Renfort de l'OIII | Plus grand : plus de bleu, moins de rouge |
+| Renfort de l'OIII automatique | Cochée (défaut) : le script cherche le renfort qui équilibre le bleu et le rouge sur cette cible, et l'affiche dans le curseur |
+| Renfort de l'OIII | Plus grand : plus de bleu, moins de rouge ; décocher la case précédente pour le régler |
 | Luminosité | Luminosité d'ensemble |
 | Saturation de la nébuleuse / du fond | Couleur des zones brillantes / des zones faibles |
 | Assombrissement du fond | Plus grand : volutes faibles plus discrètes ; 0 = aucun |
@@ -111,7 +112,7 @@ En mode expert s'ajoutent :
 - **NarrowbandNormalization** (Classique) : médiane visée et NXT de l'entrée, mode de mélange,
   point d'ombre, réduction des hautes lumières, SCNR.
 - **Couleur** (Classique) : contraste, limites entre fond et nébuleuse, teinte du Hα, ciel. Pour
-  un Hα plus orangé (essayé sur Sh2-132) : « Teinte du Hα » −5 et « Renfort de l'OIII » 1,35.
+  un Hα plus orangé (essayé sur Sh2-132) : « Teinte du Hα » −5.
 - **Couleurs (étage B)** (Orange v3) : tous les coefficients de la composition (aR, gH, gA, gO, bH, bO,
   aB) et la teinte du ciel.
 - **Contraste local** : activation, rayon et pente de chaque passe LHE.

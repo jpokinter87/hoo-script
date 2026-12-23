@@ -29,6 +29,14 @@ function test_dialog_controls(d) {
 
    assertTrue(d.presetCombo.currentItem === 1, "Classique affiché");
    assertNear(d.controls.nbnO3Boost.value, HOO.PRESETS.classic.nbnO3Boost, 1e-9, "curseur NBN rempli");
+   // Grisage vérifié ici : après execute(), le dialogue fermé dit tous ses contrôles désactivés.
+   assertTrue(!d.controls.nbnO3Boost.enabled, "renfort automatique : curseur grisé");
+   d.controls.nbnO3Auto.checked = false;
+   d.controls.nbnO3Auto.onCheck(false);
+   assertTrue(d.controls.nbnO3Boost.enabled && d.presetCombo.currentItem === 2, "case décochée : curseur rendu");
+   d.controls.nbnO3Auto.checked = true;
+   d.controls.nbnO3Auto.onCheck(true);
+   assertTrue(!d.controls.nbnO3Boost.enabled && d.presetCombo.currentItem === 1, "case recochée : Classique, curseur grisé");
 
    d.controls.noirC_on.checked = true;
    d.controls.noirC_on.onCheck(true);
@@ -135,6 +143,16 @@ function test_dialog_apply_classic(d) {
       d.targetView = crop.mainView;
       d.apply();
       assertTrue(HOO.viewExists("hoo_test_dlgc_HOO"), "vue produite par Appliquer (Classique)");
+      var o3 = d.controls.nbnO3Boost, found = d.state.nbnO3Boost;
+      assertTrue(found >= HOO.NBN_AUTO.min && found <= HOO.NBN_AUTO.max && Math.abs(o3.value - found) < 1e-3,
+         "renfort automatique affiché (" + found + ")");
+      assertTrue(d.presetCombo.currentItem === 1, "renfort automatique : toujours Classique");
+      d.controls.nbnO3Auto.checked = false;
+      d.controls.nbnO3Auto.onCheck(false);
+      assertTrue(d.state.nbnO3Boost === found && d.presetCombo.currentItem === 2,
+         "case décochée : valeur gardée");
+      d.controls.nbnO3Auto.checked = true;
+      d.controls.nbnO3Auto.onCheck(true);
       assertTrue(d.state.noirC_val > 0 && !d.state.noirC_on, "point noir calculé affiché, non imposé");
       ref = HOO.process(crop.mainView, { preset: "classic", show: false });
       assertNear(d.state.noirC_val, ref.thresholds.noirC, 1e-3, "noirC = HOO.process");

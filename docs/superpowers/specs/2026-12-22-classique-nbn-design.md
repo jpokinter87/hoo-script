@@ -173,3 +173,25 @@ Rien ne change : l'étage B en mode NBN (une copie, NBN, courbes, LHE) doit rest
 **Écarté.** La même carte tirée de la teinte à la sortie de NBN : cette teinte bascule d'un pixel à l'autre dans les tons faibles, d'où des bords déchiquetés.
 
 **Résultat.** `run_sh2142` dans ses tolérances : Hα L 0,42 (0,46 avant, référence 0,44), OIII L 0,53 (0,57 avant, référence 0,52), blanc/rouge/bleu 35/32/33 %, écrêté 0,090 %. Prototype (sans LHE) sur SH2-132 : part du champ nettement bleue (B − R > 0,08) 9,0 → 10,1 % ; les volutes restent éteintes.
+
+## Renfort automatique de l'OIII (2026-12-23)
+
+**Défaut.** `nbnO3Boost` 1,45 convient à SH2-142, mais donne trop de bleu sur NGC 6992 et NGC 2264, pas assez sur NGC 281.
+
+**Choix de l'utilisateur.** Automatique, avec une case (`nbnO3Auto`, cochée par défaut). Il avait écarté le réglage automatique des curseurs lors de l'analyse de la cible : cela reste vrai pour les autres curseurs.
+
+**Écarté.** Déduire le renfort de ΣO/ΣHa (NGC 281, 0,297, veut plus de bleu que SH2-142, 0,264) ou d'une mesure de l'entrée de NBN : aucune ne le prédit.
+
+**Méthode.** `HOO.nbnAutoBoost` cherche par dichotomie, sur une copie réduite de l'entrée (480 px, sans LHE), le renfort où la moyenne de B − R sur L > 0,15 vaut 0,012, valeur de SH2-142 à 1,45. Bornes 1 et 1,7. Les couleurs sont celles du préréglage : le résultat ne dépend que de la cible, et les curseurs gardent leur effet. Sans pixel assez lumineux, 1,45. Gardé en cache avec l'entrée ; environ 1 s. Des réglages mémorisés avant ce changement avec un renfort choisi à la main le gardent, case décochée.
+
+**Résultat.**
+
+| Cible | Renfort trouvé | Estimé d'après les repères (AstroWizard, rendus de l'utilisateur, calibrages) |
+|---|---|---|
+| SH2-142 | 1,44 | 1,45 |
+| NGC 281 | 1,55 | 1,68 |
+| SH2-132 | 1,31 | 1,35 |
+| NGC 6992 | 1,28 | 1,13 |
+| NGC 2264 | 1,13 | 1,27 |
+
+Le sens est bon partout ; l'écart restant (0,15 au plus) relève du goût. `run_sh2142` reste dans ses tolérances (blanc/rouge/bleu 34/33/32 %). Le recadrage d'IC 405, presque sans OIII, bute sur la borne haute (1,69) : l'analyse y conseille Orange v3.

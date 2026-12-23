@@ -147,14 +147,14 @@ function composeNbn(extra, bg) {
    var ch = { RGB_st: nbnRGBWindow(bg), RGB_stKey: HOO.PRESETS.classic.nbnTarget };
    var out = null;
    try {
-      var p = HOO.withDefaults({ nxtRGB: 0, lhe1: false, lhe2: false }, HOO.PRESETS.classic);
+      var p = HOO.withDefaults({ nxtRGB: 0, lhe1: false, lhe2: false, nbnO3Auto: false }, HOO.PRESETS.classic);
       p = HOO.withDefaults(extra || {}, p);
       out = HOO.stageB(ch, p);
       assertTrue(out.window.mainView.image.isColor, "NBN : sortie RGB");
       assertTrue(out.window.visible === false, "NBN : sortie cachée");
       assertTrue(out.window !== ch.RGB_st && out.window !== ch.RGB_n, "NBN : l'entrée (cache) n'est pas modifiée");
       return { ha: nbnAt(out.window, 6), o3: nbnAt(out.window, 18), bg: nbnAt(out.window, 50),
-         noirC: out.thresholds.noirC };
+         noirC: out.thresholds.noirC, o3Boost: out.o3Boost };
    } finally {
       if (out) out.window.forceClose();
       HOO.disposeChannels(ch);
@@ -310,11 +310,36 @@ function test_nbn_keep_ha() {
    return pass("NBN : Hα faible conservé (L " + lum(r0).toFixed(3) + " → " + lum(r1).toFixed(3) + ")");
 }
 
+// Renfort automatique de l'OIII : plus fort si la cible a peu d'OIII, borné, indépendant des
+// curseurs de couleur ; sans nébuleuse, celui du préréglage.
+function test_nbn_auto_boost() {
+   function boost(o3, extra) {   // fond remplacé : nébuleuse Hα + OIII d'intensité o3
+      return composeNbn(HOO.withDefaults(extra || {}, { nbnO3Auto: true, nbnO3Boost: 0.7 }), function (x, y) {
+         return y < 36 ? [0.5, o3 + 0.004 * x, o3 + 0.004 * x] : [NBN_BG, NBN_BG, NBN_BG];
+      }).o3Boost;
+   }
+   var weak = boost(0.12), strong = boost(0.4), A = HOO.NBN_AUTO;
+   assertTrue(weak > strong + 0.05, "NBN : moins d'OIII, plus de renfort (" + weak + " / " + strong + ")");
+   assertTrue(weak <= A.max && strong >= A.min, "NBN : renfort automatique borné");
+   assertNear(boost(0.12, { satC: 2, hueHa: 10, dimFaint: 0 }), weak, 1e-9, "NBN : renfort indépendant des curseurs de couleur");
+   assertNear(composeNbn({ nbnO3Boost: 0.7 }).o3Boost, 0.7, 0, "NBN : renfort manuel respecté");
+   var flat = { RGB_st: nbnRGBWindow(), RGB_stKey: HOO.PRESETS.classic.nbnTarget }, out = null;
+   try {
+      HOO.applyRGB(flat.RGB_st.mainView, ["0.1", "0.1", "0.1"], "", "image unie");
+      out = HOO.stageB(flat, HOO.withDefaults({ nxtRGB: 0, lhe1: false, lhe2: false }, HOO.PRESETS.classic));
+      assertNear(out.o3Boost, HOO.PRESETS.classic.nbnO3Boost, 0, "NBN : sans nébuleuse, renfort du préréglage");
+   } finally {
+      if (out) out.window.forceClose();
+      HOO.disposeChannels(flat);
+   }
+   return pass("NBN : renfort automatique (" + weak.toFixed(2) + " / " + strong.toFixed(2) + ")");
+}
+
 function test_stageB() {
    var before = openWindowIds().length;
    var r = [test_method(), test_orange_noO(), test_orange_strongO(), test_guards(), test_lhe_runs(),
       test_nbn_colors(), test_nbn_sky(), test_nbn_hue(), test_nbn_hue_pale(), test_nbn_sat_gamut(),
-      test_nbn_tinted_sky(), test_nbn_sky_spread(), test_nbn_sat_faint(), test_nbn_sat_max(), test_nbn_dim_faint(), test_nbn_keep_ha()];
+      test_nbn_tinted_sky(), test_nbn_sky_spread(), test_nbn_sat_faint(), test_nbn_sat_max(), test_nbn_dim_faint(), test_nbn_keep_ha(), test_nbn_auto_boost()];
    assertTrue(openWindowIds().length === before, "aucune fenêtre laissée ouverte (" + openWindowIds().join(",") + ")");
    return r.join("\n");
 }

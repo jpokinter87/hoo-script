@@ -360,6 +360,7 @@ class HOODialog extends Dialog {
       c.onCheck = (checked) => {
          if (this.updating) return;
          this.state[key] = checked;
+         if (key === "nbnO3Auto") this.controls.nbnO3Boost.enabled = !checked;
          this.updatePresetCombo();
       };
       row.sizer = new HorizontalSizer;
@@ -399,6 +400,15 @@ class HOODialog extends Dialog {
       this.controls[t + "_val"] = num;
    }
 
+   // Renfort automatique : montre la valeur trouvée dans le curseur (grisé).
+   showBoost(boost) {
+      if (this.state.method !== "nbn" || !this.state.nbnO3Auto) return;
+      this.state.nbnO3Boost = boost;
+      this.updating = true;
+      this.controls.nbnO3Boost.setValue(boost);
+      this.updating = false;
+   }
+
    updatePresetCombo() {
       var index = HOO.PRESET_NAMES.indexOf(HOO.matchPreset(this.state));
       this.updating = true;
@@ -420,6 +430,7 @@ class HOODialog extends Dialog {
             var t = HOO.MANUAL_THRESHOLDS[i];
             this.controls[t + "_val"].enabled = this.state[t + "_on"];
          }
+         this.controls.nbnO3Boost.enabled = !this.state.nbnO3Auto;
          this.expertCheck.checked = this.state.expert;
       } finally {
          this.updating = false;
@@ -507,6 +518,7 @@ class HOODialog extends Dialog {
          if (!this.analysis || this.analysis.viewId !== this.targetView.id) this.analyze();
          var r = HOO.previewUpdate(this.previewCache, this.targetView, HOO.toProcessParams(this.state));
          w = r.window;
+         this.showBoost(r.o3Boost);
          this.previewBitmap = w.mainView.image.render();
          var times = (r.timeA > 0 ? "canaux " + r.timeA.toFixed(1) + " s, " : "") +
             "composition " + r.timeB.toFixed(1) + " s";
@@ -616,6 +628,9 @@ class HOODialog extends Dialog {
                this.state[name + "_val"] = Math.max(0, Math.min(1, t[name]));
          }
          console.writeln("Seuils : " + txt.join(", "));
+         if (this.state.method === "nbn")
+            console.writeln("Renfort de l'OIII : " + r.o3Boost.toFixed(3) + (this.state.nbnO3Auto ? " (automatique)" : ""));
+         this.showBoost(r.o3Boost);
          console.writeln("Vue produite : " + r.hoo.mainView.id +
             (r.starless ? " et " + r.starless.mainView.id : "") +
             " (" + ((Date.now() - t0) / 1000).toFixed(1) + " s)");
